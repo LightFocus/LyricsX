@@ -83,7 +83,18 @@ private final class PlexampTimelinePlayer: ObservableObject, MusicPlayerProtocol
         get { playbackState.time }
         set {
             sendCommand("seekTo", parameters: ["offset": String(Int(max(0, newValue) * 1000))])
-            playbackState = playbackState.withTime(newValue)
+            switch playbackState {
+            case .playing:
+                playbackState = .playing(time: newValue)
+            case .paused:
+                playbackState = .paused(time: newValue)
+            case .fastForwarding:
+                playbackState = .fastForwarding(time: newValue)
+            case .rewinding:
+                playbackState = .rewinding(time: newValue)
+            case .stopped:
+                break
+            }
         }
     }
 

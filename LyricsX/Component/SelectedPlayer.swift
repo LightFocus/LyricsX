@@ -53,21 +53,20 @@ private final class PlexampTimelineParser: NSObject, XMLParserDelegate {
     }
 }
 
-/// Supplies Plexamp's local timeline position to LyricsX, which Plexamp omits
-/// from its MediaRemote now-playing payload. MediaRemote remains the playback
-/// control path, while its player adapter remains the fallback for other apps.
+/// Supplies Plexamp's local timeline to LyricsX, including the position that
+/// Plexamp omits from its MediaRemote now-playing payload.
 private final class PlexampTimelinePlayer: ObservableObject, MusicPlayerProtocol {
     private static let timelineURL = URL(string: "http://127.0.0.1:32500/player/timeline/poll?commandID=0&wait=0&includeMetadata=1")!
+    private static let commandURL = URL(string: "http://127.0.0.1:32500/player/playback/")!
 
     @Published private(set) var currentTrack: MusicTrack?
     @Published private(set) var playbackState: PlaybackState = .stopped
 
-    private weak var controls: MusicPlayerProtocol?
     private var timer: Timer?
     private var requestInFlight = false
+    private var commandID = 0
 
-    init(controls: MusicPlayerProtocol?) {
-        self.controls = controls
+    init() {
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.updatePlayerState()
         }
@@ -83,7 +82,7 @@ private final class PlexampTimelinePlayer: ObservableObject, MusicPlayerProtocol
     var playbackTime: TimeInterval {
         get { playbackState.time }
         set {
-            controls?.playbackTime = newValue
+            sendCommand("seekTo", parameters: ["offset": String(Int(max(0, newValue) * 1000))])
             playbackState = playbackState.withTime(newValue)
         }
     }
@@ -142,11 +141,26 @@ private final class PlexampTimelinePlayer: ObservableObject, MusicPlayerProtocol
         }
     }
 
-    func resume() { controls?.resume() }
-    func pause() { controls?.pause() }
-    func playPause() { controls?.playPause() }
-    func skipToNextItem() { controls?.skipToNextItem() }
-    func skipToPreviousItem() { controls?.skipToPreviousItem() }
+    func resume() { sendCommand("play") }
+    func pause() { sendCommand("pause") }
+    func playPause() { sendCommand("playPause") }
+    func skipToNextItem() { sendCommand("skipNext") }
+    func skipToPreviousItem() { sendCommand("skipPrevious") }
+
+    private func sendCommand(_ command: String, parameters: [String: String] = [:]) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.sendCommand(command, parameters: parameters) }
+            return
+        }
+        commandID += 1
+        var components = URLComponents(url: Self.commandURL.appendingPathComponent(command), resolvingAgainstBaseURL: false)
+        components?.queryItems = (parameters.map { URLQueryItem(name: $0.key, value: $0.value) } + [
+            URLQueryItem(name: "commandID", value: String(commandID)),
+            URLQueryItem(name: "type", value: "music")
+        ])
+        guard let url = components?.url else { return }
+        URLSession.shared.dataTask(with: URLRequest(url: url)).resume()
+    }
 }
 
 private final class PlexampFallbackPlayer: MusicPlayers.Agent {
@@ -208,7 +222,7 @@ extension MusicPlayers {
                     fallback = MusicPlayers.NowPlaying(players: players)
                 }
                 if let fallback {
-                    let plexamp = PlexampTimelinePlayer(controls: fallback)
+                    let plexamp = PlexampTimelinePlayer()
                     designatedPlayer = PlexampFallbackPlayer(plexamp: plexamp, fallback: fallback)
                 } else {
                     designatedPlayer = nil

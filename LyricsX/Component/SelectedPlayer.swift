@@ -97,6 +97,10 @@ private final class PlexampTimelinePlayer: ObservableObject, MusicPlayerProtocol
     }
 
     func updatePlayerState() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.updatePlayerState() }
+            return
+        }
         guard !requestInFlight else { return }
         requestInFlight = true
         var request = URLRequest(url: Self.timelineURL)
@@ -117,17 +121,24 @@ private final class PlexampTimelinePlayer: ObservableObject, MusicPlayerProtocol
             playbackState = .stopped
             return
         }
-        currentTrack = MusicTrack(
+        let newTrack = MusicTrack(
             id: "Plexamp-\(snapshot.ratingKey.isEmpty ? snapshot.title : snapshot.ratingKey)",
             title: snapshot.title,
             album: snapshot.album,
             artist: snapshot.artist,
             duration: snapshot.duration > 0 ? snapshot.duration : nil
         )
+        if currentTrack?.id != newTrack.id {
+            currentTrack = newTrack
+        }
+        let newPlaybackState: PlaybackState
         if snapshot.state == "playing" {
-            playbackState = .playing(time: snapshot.position)
+            newPlaybackState = .playing(time: snapshot.position)
         } else {
-            playbackState = .paused(time: snapshot.position)
+            newPlaybackState = .paused(time: snapshot.position)
+        }
+        if !playbackState.approximateEqual(to: newPlaybackState) {
+            playbackState = newPlaybackState
         }
     }
 
@@ -148,12 +159,10 @@ private final class PlexampFallbackPlayer: MusicPlayers.Agent {
         self.fallback = fallback
         super.init()
         designatedPlayer = fallback
-        observation = plexamp.objectWillChange.sink { [weak self] in
+        observation = plexamp.currentTrackWillChange.sink { [weak self] track in
             guard let self else { return }
-            let selected = self.plexamp.currentTrack == nil ? self.fallback : self.plexamp
-            if self.designatedPlayer !== selected {
-                self.designatedPlayer = selected
-            }
+            let selected = track == nil ? self.fallback : self.plexamp
+            if self.designatedPlayer !== selected { self.designatedPlayer = selected }
         }
     }
 }

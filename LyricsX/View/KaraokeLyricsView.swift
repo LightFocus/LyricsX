@@ -92,25 +92,38 @@ class KaraokeLyricsView: NSView {
     }
 
     private func lyricsLabel(_ content: String, sourceFurigana: LyricsLine.Attachments.RangeAttribute?) -> KaraokeLabel {
+        let label: KaraokeLabel
         if let view = contentStackView.subviews.lazy.compactMap({ $0 as? KaraokeLabel }).first(where: { !contentStackView.arrangedSubviews.contains($0) }) {
-            view.alphaValue = 0
             view.stringValue = content
-            view.sourceFurigana = sourceFurigana
             view.removeProgressAnimation()
             view.removeFromSuperview()
-            return view
+            label = view
+        } else {
+            label = KaraokeLabel(labelWithString: content).then {
+                $0.bind(\.font, to: self, withKeyPath: \.font)
+                $0.bind(\.textColor, to: self, withKeyPath: \.textColor)
+                $0.bind(\.progressColor, to: self, withKeyPath: \.progressColor)
+                $0.bind(\._shadowColor, to: self, withKeyPath: \.shadowColor)
+                $0.bind(\.isVertical, to: self, withKeyPath: \.isVertical)
+                $0.bind(\.drawFurigana, to: self, withKeyPath: \.drawFurigana)
+                $0.bind(\.useSourceFurigana, to: self, withKeyPath: \.useSourceFurigana)
+                $0.bind(\.drawRomajin, to: self, withKeyPath: \.drawRomajin)
+            }
         }
-        return KaraokeLabel(labelWithString: content).then {
-            $0.bind(\.font, to: self, withKeyPath: \.font)
-            $0.bind(\.textColor, to: self, withKeyPath: \.textColor)
-            $0.bind(\.progressColor, to: self, withKeyPath: \.progressColor)
-            $0.bind(\._shadowColor, to: self, withKeyPath: \.shadowColor)
-            $0.bind(\.isVertical, to: self, withKeyPath: \.isVertical)
-            $0.bind(\.drawFurigana, to: self, withKeyPath: \.drawFurigana)
-            $0.bind(\.useSourceFurigana, to: self, withKeyPath: \.useSourceFurigana)
-            $0.bind(\.drawRomajin, to: self, withKeyPath: \.drawRomajin)
-            $0.sourceFurigana = sourceFurigana
-            $0.alphaValue = 0
+        label.alphaValue = 0
+        label.sourceFurigana = sourceFurigana
+        // Size detached labels before adding them inside the animation group so
+        // frame-0 draws do not measure against a previous line's smaller bounds.
+        label.frame = NSRect(origin: .zero, size: label.intrinsicContentSize)
+        return label
+    }
+
+    private func updateSourceFuriganaIfNeeded(
+        on label: KaraokeLabel?,
+        to sourceFurigana: LyricsLine.Attachments.RangeAttribute?
+    ) {
+        if !sameFurigana(label?.sourceFurigana, sourceFurigana) {
+            label?.sourceFurigana = sourceFurigana
         }
     }
 
@@ -134,23 +147,39 @@ class KaraokeLyricsView: NSView {
         var shouldHideAll = false
 
         let index = isVertical ? 0 : 1
-        if firstLine.trimmingCharacters(in: .whitespaces).isEmpty {
+        let firstSlotIndex = isVertical ? max(0, toBeHide.count - 1) : 0
+        var keptDisplayLine1InPlace = false
+        if firstLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             displayLine1 = nil
             shouldHideAll = true
         } else if toBeHide.count == 2, toBeHide[index].stringValue == firstLine {
             displayLine1 = toBeHide[index]
-            displayLine1?.sourceFurigana = firstLineFurigana
+            updateSourceFuriganaIfNeeded(on: displayLine1, to: firstLineFurigana)
             toBeHide.remove(at: index)
+        } else if !toBeHide.isEmpty,
+                  toBeHide[firstSlotIndex] === displayLine1,
+                  toBeHide[firstSlotIndex].stringValue == firstLine {
+            updateSourceFuriganaIfNeeded(on: displayLine1, to: firstLineFurigana)
+            toBeHide.remove(at: firstSlotIndex)
+            keptDisplayLine1InPlace = true
         } else {
             let label = lyricsLabel(firstLine, sourceFurigana: firstLineFurigana)
             displayLine1 = label
             toBeShow.append(label)
         }
 
-        if !secondLine.trimmingCharacters(in: .whitespaces).isEmpty {
-            let label = lyricsLabel(secondLine, sourceFurigana: secondLineFurigana)
-            displayLine2 = label
-            toBeShow.append(label)
+        if !secondLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if keptDisplayLine1InPlace,
+               let existingLine2 = displayLine2,
+               existingLine2.stringValue == secondLine,
+               let line2Index = toBeHide.firstIndex(where: { $0 === existingLine2 }) {
+                updateSourceFuriganaIfNeeded(on: existingLine2, to: secondLineFurigana)
+                toBeHide.remove(at: line2Index)
+            } else {
+                let label = lyricsLabel(secondLine, sourceFurigana: secondLineFurigana)
+                displayLine2 = label
+                toBeShow.append(label)
+            }
         } else {
             displayLine2 = nil
         }

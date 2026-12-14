@@ -209,7 +209,9 @@ class KaraokeLyricsWindowController: NSWindowController {
         hasDisplayedLyrics = true
 
         let lrc = lyrics.lines[index]
-        let next = lyrics.lines[(index + 1)...].first { $0.enabled }
+        let next = lyrics.lines[(index + 1)...].first {
+            $0.enabled && !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
         let firstLineFurigana = lrc.attachments.furigana
 
         let languageCode = lyrics.displayTranslationLanguage
@@ -221,7 +223,8 @@ class KaraokeLyricsWindowController: NSWindowController {
         if defaults[.desktopLyricsOneLineMode] {
             secondLine = ""
         } else if defaults[.preferBilingualLyrics],
-                  let translation = lyrics.displayTranslation(for: lrc) {
+                  let translation = lyrics.displayTranslation(for: lrc),
+                  !translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             secondLine = translation
             secondLineIsTranslation = true
         } else {

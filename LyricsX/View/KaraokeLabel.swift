@@ -64,9 +64,30 @@ class KaraokeLabel: NSTextField {
         }
     }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        invalidateCTFrameIfNeededForCurrentBounds()
+    }
+
+    override func setBoundsSize(_ newSize: NSSize) {
+        super.setBoundsSize(newSize)
+        invalidateCTFrameIfNeededForCurrentBounds()
+    }
+
+    private func invalidateCTFrameIfNeededForCurrentBounds() {
+        // Keep any active progress animation intact; only the cached text
+        // frame depends on the label's laid-out bounds.
+        if let cachedSize = ctFrameLayoutSize, cachedSize != bounds.size {
+            _ctFrame = nil
+            ctFrameLayoutSize = nil
+            needsDisplay = true
+        }
+    }
+
     private func clearCache() {
         _attrString = nil
         _ctFrame = nil
+        ctFrameLayoutSize = nil
         needsLayout = true
         needsDisplay = true
         removeProgressAnimation()
@@ -277,6 +298,7 @@ class KaraokeLabel: NSTextField {
     }
 
     func setProgressAnimation(color: NSColor, progress: [(TimeInterval, Int)]) {
+        layoutSubtreeIfNeeded()
         // Geometry and mask changes must be atomic. Pausing this layer also
         // freezes implicit bounds/position animations, possibly at zero height.
         CATransaction.begin()

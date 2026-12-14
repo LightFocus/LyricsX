@@ -10303,6 +10303,114 @@
         }
       }
     },
+    "MKP-Cl-001.title" : {
+      "comment" : "Class = \"NSButtonCell\"; title = \"Show karaoke progress in menu bar lyrics\"; ObjectID = \"MKP-Cl-001\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إظهار تقدّم الكاريوكي في كلمات الأغاني في شريط القوائم"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke-Fortschritt in den Songtexten der Menüleiste anzeigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Show karaoke progress in menu bar lyrics"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar el progreso de karaoke en la letra de la barra de menús"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نمایش پیشرفت کارائوکه در ترانهٔ نوار منو"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la progression karaoké dans les paroles de la barre des menus"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilkan progres karaoke di lirik bilah menu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra l’avanzamento karaoke nel testo della barra dei menu"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メニューバーの歌詞にカラオケの進行を表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메뉴 막대 가사에 노래방 진행 상황 표시"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaokevoortgang tonen in songteksten in menubalk"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokazuj postęp karaoke w tekście na pasku menu"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar o progresso de karaokê na letra da barra de menus"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать караоке-прогресс в тексте песни в строке меню"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показувати караоке-прогрес у тексті пісні в рядку меню"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在菜单栏歌词中显示卡拉OK进度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在選單列歌詞中顯示卡拉OK進度"
+          }
+        }
+      }
+    },
     "mnU-3V-ZCW.title" : {
       "comment" : "Class = \"NSButtonCell\"; title = \"Use system wide now playing application\"; ObjectID = \"mnU-3V-ZCW\";",
       "extractionState" : "extracted_with_value",
@@ -11583,6 +11691,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Swinsian"
+          }
+        }
+      }
+    },
+    "plb-Bc-c02.title" : {
+      "comment" : "Class = \"NSButtonCell\"; title = \"Prefer lyrics from the playing app's own service\"; ObjectID = \"plb-Bc-c02\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "base" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prefer lyrics from the playing app's own service"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Prefer lyrics from the playing app's own service"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优先使用正在播放的 App 自家的歌词"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "優先使用正在播放的 App 自家的歌詞"
+          }
+        }
+      }
+    },
+    "plb-Tc-n02.title" : {
+      "comment" : "Class = \"NSTextFieldCell\"; title = \"While QQ Music, NetEase Cloud Music, Kugou or Music plays, lyrics from its own service score 0.1 higher.\"; ObjectID = \"plb-Tc-n02\";",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "base" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While QQ Music, NetEase Cloud Music, Kugou or Music plays, lyrics from its own service score 0.1 higher."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "While QQ Music, NetEase Cloud Music, Kugou or Music plays, lyrics from its own service score 0.1 higher."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 QQ 音乐、网易云音乐、酷狗音乐或「音乐」里播放时，来自同一家的歌词加 0.1 分。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 QQ 音樂、網易雲音樂、酷狗音樂或「音樂」裡播放時，來自同一家的歌詞加 0.1 分。"
           }
         }
       }

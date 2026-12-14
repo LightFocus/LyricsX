@@ -35,3 +35,13 @@
 | [0024](0024-apple-music-line-interaction-parity.md) | 歌词面板的悬停与按下反馈、非当前行亮度和翻译样式对齐 Music 26.6 | Implemented |
 | [0025](0025-menu-bar-hide-lyrics-when-paused.md) | 菜单栏歌词的暂停隐藏改用独立开关 | Implemented |
 | [0026](0026-apple-music-syllable-sweep.md) | 行内扫光改按 Music 26.6 的逐音节线性推进 | Implemented |
+| [0027](0027-menu-bar-karaoke-progress.md) | 菜单栏歌词的卡拉OK进度 | Implemented |
+| [0028](0028-netease-panel-artwork.md) | 网易云的歌在歌词面板上也换上高清封面 | Implemented |
+| [0029](0029-playback-route-lyrics-offset.md) | 按播放器与输出设备设置歌词偏移 | Implemented |
+| [0030](0030-apple-music-token-status.md) | 实验室页显示 Apple Music token 是否有效 | Implemented |
+| [0031](0031-lyrics-source-switches.md) | 歌词源可以单独关掉 | Implemented |
+| [0032](0032-search-panel-synced-preview.md) | 搜索歌词面板：底部改成跟着播放走的歌词预览，搜索框跟着切歌 | Implemented |
+| [0033](0033-player-lyrics-source-bonus.md) | 歌词来源和正在播放的 App 是同一家时加分 | Implemented |
+| [0034](0034-regex-builder-lyrics-patterns.md) | LyricsKit 的歌词格式正则改用 RegexBuilder，最低系统提到 macOS 14 | Implemented |
+| [0035](0035-search-panel-redesign.md) | 搜索歌词面板改版：双栏与精修两种布局，可切换比较 | Implemented |
+| [draft](draft-split-lyricsx-foundation.md) | 拆分 LyricsXFoundation，包里的模块统一以 Lyrics 开头 | Draft |

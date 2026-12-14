@@ -1,5 +1,5 @@
 {
-  "originHash" : "ec9b91121ecca3d6b158e14957e5431a39f0206e2458c1327ed3bcf7d0a49dd9",
+  "originHash" : "0ab5d289fd98a0ee552b4e50fae43f5e99ab707468394dd28cc9f7bf7d31a22c",
   "pins" : [
     {
       "identity" : "associatedobject",
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/MxIris-LyricsX-Project/LyricsKit",
       "state" : {
-        "revision" : "ffd68cc2e7b9ffccdb96d5de61c4771c62904771",
-        "version" : "1.12.0"
+        "revision" : "17627557852229053a137c2ecb70d4249dcea12f",
+        "version" : "2.0.0"
       }
     },
     {
@@ -87,8 +87,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/MxIris-LyricsX-Project/mediaremote-adapter",
       "state" : {
-        "revision" : "8a25c7c1b64b1693478d1dcfcd41f05474b76e81",
-        "version" : "0.1.7"
+        "revision" : "3b3b55c2df689ff27e251cb0029d3e5c24a51275",
+        "version" : "0.1.8"
       }
     },
     {
@@ -96,8 +96,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Lakr233/MSDisplayLink.git",
       "state" : {
-        "revision" : "1ba3e769b734e456317fa7e45321fa7f53eefb67",
-        "version" : "2.1.0"
+        "revision" : "ac406dbb7dd329e256a555f929cd9cb94d809c7b",
+        "version" : "2.2.1"
       }
     },
     {
@@ -105,8 +105,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/MxIris-LyricsX-Project/MusicPlayer",
       "state" : {
-        "revision" : "fda33b1a5761e94655f4a2f9e2ac631c45df7c6d",
-        "version" : "1.10.1"
+        "revision" : "aace5608f74e07d7a1a07d59bfa075a48fac5841",
+        "version" : "1.12.1"
       }
     },
     {

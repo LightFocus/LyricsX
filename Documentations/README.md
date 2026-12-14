@@ -76,6 +76,33 @@
   - [0026 行内扫光改按 Music 26.6 的逐音节线性推进](Evolutions/0026-apple-music-syllable-sweep.md) —— 每个视觉行
     一层渐变，进入新音节时按字形坐标发线性动画、前沿超出音节末尾 0.12 / 0.25 / 0.5 / 1 个羽化宽；扫光与逐音节
     抬高都提前 0.1 秒；旧的按字符占比扫光留在隐藏开关 `AppleMusicLyricsSweepVariant` 后面。
+  - [0027 菜单栏歌词的卡拉OK进度](Evolutions/0027-menu-bar-karaoke-progress.md) —— 实验室页默认关的开关：
+    有逐字时间的行，已唱的部分画成系统强调色或自选的颜色、随演唱线性推进；macOS 26 及以上，推进期间的开销接近长句滚动。
+  - [0028 网易云的歌在歌词面板上也换上高清封面](Evolutions/0028-netease-panel-artwork.md) —— 封面指纹改为
+    先按块平均再算 dHash，作废旧的「找不到」记录，并把网易云曲库加为高清封面的第三个来源。
+  - [0029 按播放器与输出设备设置歌词偏移](Evolutions/0029-playback-route-lyrics-offset.md) —— 在每首歌的偏移和全局偏移
+    之上，再按「正在播放的 App × 系统默认输出设备」加一层偏移；所有 AirPlay 输出算作一台设备。
+  - [0030 实验室页显示 Apple Music token 是否有效](Evolutions/0030-apple-music-token-status.md)
+    —— token 输入框下显示检查中 / 有效（附地区）/ 被拒 / 暂时无法检查；LyricsKit 新增三态的
+    `authorizationStatus(for:)` 并发布 1.13.0。
+  - [0031 歌词源可以单独关掉](Evolutions/0031-lyrics-source-switches.md)
+    —— 歌词源表的「来源」一列改成复选框，默认全开；关掉的源不再参与自动搜索、搜索面板和「下一条候选」，
+    设置存为 `DisabledLyricsSources`。
+  - [0032 搜索歌词面板：底部改成跟着播放走的歌词预览，搜索框跟着切歌](Evolutions/0032-search-panel-synced-preview.md)
+    —— 底部的 LRC 原文换成浮动窗口那种逐行滚动的预览，按应用后的偏移标出正在唱的行，带逐字时间的行照状态栏歌词
+    平滑扫过已唱部分；面板开着时换了歌，输入框换成新歌的名字并重新搜索。
+  - [0033 歌词来源和正在播放的 App 是同一家时加分](Evolutions/0033-player-lyrics-source-bonus.md)
+    —— 在 QQ 音乐、网易云音乐、酷狗音乐或「音乐」里播放时，同一家歌词源的结果加 0.10，自动挑选与搜索面板同时生效；
+    歌词源页加一个默认开启的开关。
+  - [0034 LyricsKit 的歌词格式正则改用 RegexBuilder，最低系统提到 macOS 14](Evolutions/0034-regex-builder-lyrics-patterns.md)
+    —— `LyricsCore` 的 8 个正则改写成 RegexBuilder、行为逐位不变，由特征测试与对照旧模式的差分测试保证；原实现保留
+    一个版本、可经隐藏开关切回；LyricsKit 与 LyricsX 的最低系统一起提到 macOS 14。
+  - [0035 搜索歌词面板改版：双栏与精修两种布局，可切换比较](Evolutions/0035-search-panel-redesign.md)
+    —— 面板从 storyboard 搬到代码，做成双栏（系统侧栏放搜索框与结果，右侧详情加预览，默认）与精修（保持上下结构换外观）
+    两种布局，在实验室页选择、马上生效；顺带把拖出导出与颜色偏好绑定换掉弃用的 API。
+  - [Draft 拆分 LyricsXFoundation，包里的模块统一以 Lyrics 开头](Evolutions/draft-split-lyricsx-foundation.md)
+    —— 拆出 `LyricsPolicies`、`LyricsTranslation`、`LyricsUI`，总入口改名 `LyricsFoundation`、只做转发；
+    面板改名 `LyricsAppleMusicUI`、只依赖策略层，`LyricsXWidgetShared` 改名 `LyricsWidgetShared`。
 
 ## 使用说明
 
@@ -88,13 +115,19 @@
 
 - [歌词候选池](Internal/LyricsCandidatePool.md) —— 自动搜索为什么改成「擂台赛 + 完整名单」，
   「钉住」为什么不能省，以及用户选定的歌词靠什么活过下一次播放。
+- [歌词库的存放](Internal/LyricsLibraryStorage.md) —— 过长的「歌名 - 歌手」为什么要缩短、按字符而不是字节算，
+  自定义目录被移动或改名后书签为什么要跟着更新，以及从子文件 URL 开始访问为什么可以（附两条系统行为探针）。
 - [绕过歌词库缓存](Internal/LyricsLibraryCacheBypass.md) —— 「缓存」到底指哪一层，手选标记的
   判断为什么必须发生在读文件之后，回退为什么也要写在 catch 分支里，以及读文件名为什么改成
   两种拼法都试。
 - [歌词候选的排序](Internal/LyricsSourceOrdering.md) —— 为什么用分数分桶而不是比分差
-  （传递性），偏好迁移为什么必须跑在 `register(defaults:)` 之前。
+  （传递性），偏好迁移为什么必须跑在 `register(defaults:)` 之前；关掉的歌词源为什么存 rawValue、
+  为什么管不到已保存的歌词。
 - [把歌词写进「音乐」](Internal/MusicLyricsWriting.md) —— 什么时候写、写什么，否掉歌词时为什么只撤回
   LyricsX 自己写的那份，以及暂缓到 1.9.0 正式版之后的已知问题：自动写入会覆盖用户原有的歌词。
+- [读歌词文本的正则](Internal/LyricsTextPatterns.md) —— LyricsKit 的 8 个歌词格式正则改成 RegexBuilder 后为什么必须按
+  Unicode 标量匹配、字符类为什么用内置的，原实现怎么保留一个版本、怎么切回去（命令在这里），差分测试的参照为什么冻结
+  在测试里，以及下一版要删什么。
 - [设置窗口的尺寸](Internal/PreferenceWindowSizing.md) —— 切 tab 时窗口为什么会沿用上一页的
   尺寸，补的约束优先级为什么必须卡在 500 和 750 之间，量的为什么是选中页而不是 controller
   自己的 view，切 tab 为什么没有动画（试过的三种写法各自怎么失败的），grid 里的输入框为什么必须
@@ -114,27 +147,40 @@
   `NSImage.size` 是点不是像素这个坑。
 - [歌词 HUD 窗口显示与关闭](Internal/LyricsHUDPresentation.md) —— 为什么菜单动作必须读取实际窗口可见性和
   应用前台状态，以及隐藏、后台和前台三种状态分别如何处理。
+- [搜索歌词面板](Internal/SearchLyricsPanel.md) —— 双栏与精修两种布局和实验室页的布局选项（改了马上生效、
+  换布局时结果重搜、各记各的窗口位置），侧栏外观为什么交给系统、「使用」为什么不是回车默认按钮、面板为什么不再先收起、
+  预览为什么至少 200 点高、文本栈为什么手工搭，以及改面板之后两种布局各要实机看哪几处。
 - [菜单栏歌词的绘制](Internal/MenuBarLyricsRendering.md) —— 截图副本为什么让 `NSTextField` 间歇陷入每秒 300 次的
   重画循环、调它的属性为什么没用、为什么用 cell 画字并按外观缓存位图、滚动开销为什么由帧率和条目里的按钮决定，
   探针为什么必须打包成 App 并经 LaunchServices 启动，以及什么时候显示占位文字、行号暂时为空时为什么保持不变。
 - [状态栏菜单自定义行的对齐](Internal/StatusMenuTitleAlignment.md) —— 「歌词偏移」那一行的标签为什么改成在打开的菜单里
   量出标题位置再对齐（macOS 27 把有勾选列时的标题右移了 6 pt），参照项怎么挑，约束常数为什么要比标题的 frame 多 2 pt，
-  逆向出的 AppKit 标题位置公式，以及量不到时退回的按版本常数表。
+  逆向出的 AppKit 标题位置公式，以及量不到时退回的按版本常数表；还有同一行的偏移为什么按整百步进（歌词自带的
+  偏移如酷狗的 51 ms 原先回不到 0），以及输入框为什么在代码里打开编辑、菜单里打字为什么要实机确认。
 - [桌面小组件](Internal/DesktopWidget.md) —— 播放按钮为什么走 `AudioPlaybackIntent` 而不是 `openAppWhenRun`
   （后者每按一次就弹出设置窗口），歌词区为什么按剩下的高度挑行，以及放不下的行为什么要按顺序排在区外；刷新为什么
   攒着发（系统每 5 秒只执行一次 app 的刷新请求，这个限制写死在 `chronod` 里，私有接口也绕不开），小组件为什么没有自己的设置项（编辑过的小组件自成一套配置，
   其余的每次更新都晚 5 秒），更新之后为什么要结束旧版本留下的扩展进程（否则小组件一直跑旧代码，配置方式一变就全黑），
   以及 app 退出时为什么清空快照。
+- [桌面歌词](Internal/DesktopLyrics.md) —— 手形光标为什么不能用 cursor rect（开着允许拖放时，换行会让歌词框先横跳
+  再单边收缩），为什么只还原自己设过的光标；日文注音为什么按段判断语言、一个假名为什么不算证据，「ヶ」「〆」和扩展区汉字
+  为什么必须算汉字；同样的两行再次发布时为什么要主动清掉高亮、遮罩为什么只并入第一行的罗马音；以及没有自动化测试时怎么复查。
+
+- [按播放器与输出设备的歌词偏移](Internal/PlaybackRouteLyricsOffset.md) —— 为什么按组合而不是按设备存（QQ 音乐对
+  AirPlay 写死减 2.205 秒、网易云不补偿），播放器为什么按 bundle ID 认，AirPlay 设备为什么不能按 UID 认
+  （每次连接都换一个，CoreAudio 里也没有接收端的名字）以及怎么复查，偏移为什么放在锁里，设置入口为什么不另起一行。
 
 ## 术语
 
 - [项目术语表](Glossary.md) —— 候选池、钉住、补充搜索、覆盖表、优先级窗口、Route B、
-  歌词库缓存、手选标记、分数桶、同分容差等本项目自造词，以及容易混淆的显示语言与目标语言。
+  歌词库缓存、手选标记、分数桶、同分容差、播放路由、正则引擎等本项目自造词，以及容易混淆的显示语言与目标语言。
 
 ## 工程实践
 
 - [已裁决的 code review 发现](ReviewDecisions.md) —— 判定为误报、不值得修或暂缓修的发现及其理由。
   **每次 code review 先对照这份清单**，已裁决的不再重复走四问。
+- [代码库体检账本](Reviews/CodebaseAudits/README.md) —— 定期全仓体检的模块轮转表、规则违规计数的趋势和每轮报告的索引；
+  下一轮体检从这里接着审。
 
 ## 发布与版本
 

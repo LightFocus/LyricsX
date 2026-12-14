@@ -10,6 +10,8 @@ class PreferenceLabViewController: PreferenceViewController {
 
     @IBOutlet var useAppleMusicLyricsWindowButton: NSButton!
 
+    @IBOutlet var menuBarKaraokeProgressButton: NSButton!
+
     @IBOutlet var appleMusicNameRecoveryButton: NSButton!
 
     @IBOutlet var artworkSimilarityBoostButton: NSButton!
@@ -20,6 +22,10 @@ class PreferenceLabViewController: PreferenceViewController {
     @IBOutlet weak var appleMusicStorefrontField: NSTextField!
     @IBOutlet weak var appleMusicLanguageField: NSTextField!
 
+    /// Under the token field: whether Apple Music accepted the token.
+    private let appleMusicTokenStatusRow = StatusMessageRowView.makeAppleMusicTokenStatusRow()
+    private var appleMusicTokenCheckObservation: AnyCancellable?
+
     private let preferredLyricsTranslationLanguageField = NSTextField()
     private let lyricsTranslationEnginePopUpButton = NSPopUpButton(frame: .zero, pullsDown: false)
     private let aiLyricsTranslationConfigureButton = NSButton()
@@ -28,6 +34,15 @@ class PreferenceLabViewController: PreferenceViewController {
     /// Shown while system translation is waiting on languages this Mac has
     /// not downloaded; asks the system to download them.
     private let systemTranslationDownloadButton = NSButton()
+
+    /// Which layout the Search Lyrics panel uses.
+    private let searchPanelLayoutPopUpButton = NSPopUpButton(frame: .zero, pullsDown: false)
+    private var searchPanelLayoutObservation: AnyCancellable?
+
+    /// The colour of the menu bar's karaoke progress, under its checkbox.
+    private let menuBarKaraokeProgressColorWell = NSColorWell()
+    /// Goes back from a picked colour to the system accent colour.
+    private let menuBarKaraokeAccentColorButton = NSButton()
 
     private let aiLyricsTranslator = OpenAICompatibleLyricsTranslator()
     private var aiConnectionTestTask: Task<Void, Never>?
@@ -57,6 +72,9 @@ class PreferenceLabViewController: PreferenceViewController {
         super.viewDidLoad()
 
         insertLyricsTranslationBox()
+        insertMenuBarKaraokeProgressColorRow()
+        insertSearchPanelLayoutRow()
+        insertAppleMusicTokenStatusRow()
         embedContentInScrollView()
         if #available(macOS 26.0, *) {
             // In the pane from the start, so the system's download prompt has
@@ -81,6 +99,18 @@ class PreferenceLabViewController: PreferenceViewController {
             )
         }
 
+        // Bound to its key in the storyboard. Before macOS 26 the menu bar
+        // line is MarqueeLabel's text field, which draws no progress.
+        if #available(macOS 26, *) {
+            // Available — leave the checkbox interactive.
+        } else {
+            menuBarKaraokeProgressButton.isEnabled = false
+            menuBarKaraokeProgressButton.toolTip = NSLocalizedString(
+                "Requires macOS 26 or later",
+                comment: "Tooltip on a Lab setting that needs macOS 26 when the OS is older."
+            )
+        }
+
         // Turning this on requires MusicAuthorization, so the button is
         // driven by an action instead of a value binding: the action gates
         // writes on the actual authorization result and rolls the state back
@@ -96,23 +126,28 @@ class PreferenceLabViewController: PreferenceViewController {
             )
         }
 
-        if let token = defaults[.musixmatchToken] {
-            musixmatchTokenField.stringValue = token
-        } else {
-            musixmatchTokenField.stringValue = ""
-        }
-
-        appleMusicMediaUserTokenField.stringValue = defaults[.appleMusicMediaUserToken] ?? ""
+        musixmatchTokenField.stringValue = LyricsSourceTokenStore.token(.musixmatch) ?? ""
+        appleMusicMediaUserTokenField.stringValue = LyricsSourceTokenStore.token(.appleMusicMediaUser) ?? ""
         appleMusicStorefrontField.stringValue = defaults[.appleMusicStorefront] ?? ""
         appleMusicLanguageField.stringValue = defaults[.appleMusicLanguage] ?? ""
         preferredLyricsTranslationLanguageField.stringValue = defaults[.preferredLyricsTranslationLanguage] ?? ""
         lyricsTranslationTargetLanguageField.stringValue = defaults[.lyricsTranslationTargetLanguage]
         selectLyricsTranslationEngine(defaults.lyricsTranslationEngine)
         refreshLyricsTranslationStatusField()
+        refreshMenuBarKaraokeProgressColorControls()
+        selectSearchPanelLayout()
+        // Key-value observing, which hears a `defaults write` from Terminal
+        // too; the notification below hears only this process.
+        searchPanelLayoutObservation = defaults.publisher(for: .lyricsSearchPanelLayout)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.selectSearchPanelLayout()
+            }
         defaultsObservation = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.refreshLyricsTranslationStatusField()
+                self?.refreshMenuBarKaraokeProgressColorControls()
             }
         languagePairToDownloadObservation = AppController.shared.$systemTranslationLanguagePairToDownload
             .receive(on: DispatchQueue.main)
@@ -120,11 +155,21 @@ class PreferenceLabViewController: PreferenceViewController {
                 self?.systemTranslationLanguagePairToDownload = languagePair
                 self?.refreshSystemTranslationDownloadButton()
             }
+        appleMusicTokenCheckObservation = AppController.shared.$appleMusicTokenCheck
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] check in
+                self?.appleMusicTokenStatusRow.show(check)
+            }
     }
 
     override func viewWillAppear() {
         super.viewWillAppear()
         updateMaximumPaneHeight()
+        // A token can expire while the app runs; what the row says should be
+        // what Apple Music says now, not what it said at launch.
+        if LyricsSourceTokenStore.token(.appleMusicMediaUser) != nil {
+            checkAppleMusicTokenAgain()
+        }
     }
 
     override func viewWillDisappear() {
@@ -142,6 +187,169 @@ class PreferenceLabViewController: PreferenceViewController {
             preconditionFailure("The Lab pane's storyboard scene lays its content out in a grid view.")
         }
         return gridView
+    }
+
+    /// Adds a row under "Show karaoke progress in menu bar lyrics" with the
+    /// progress colour: a colour well, and a button back to the accent
+    /// colour. Indented to the checkbox's title, the way a control that
+    /// belongs to a checkbox sits under it.
+    private func insertMenuBarKaraokeProgressColorRow() {
+        let gridView = contentGridView
+        guard let checkboxRow = gridView.cell(for: menuBarKaraokeProgressButton)?.row else {
+            preconditionFailure("The karaoke progress checkbox sits in the Lab pane's grid.")
+        }
+
+        let colorWell = menuBarKaraokeProgressColorWell
+        let colorName = NSLocalizedString(
+            "Karaoke progress color",
+            comment: "Tooltip and accessibility label of the colour well for the menu bar's karaoke progress, in the Lab pane."
+        )
+        colorWell.toolTip = colorName
+        colorWell.setAccessibilityLabel(colorName)
+        colorWell.target = self
+        colorWell.action = #selector(menuBarKaraokeProgressColorChanged(_:))
+        colorWell.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            colorWell.widthAnchor.constraint(equalToConstant: 44),
+            colorWell.heightAnchor.constraint(equalToConstant: 23),
+        ])
+
+        let accentColorButton = menuBarKaraokeAccentColorButton
+        accentColorButton.title = NSLocalizedString(
+            "Use Accent Color",
+            comment: "Button in the Lab pane that sets the menu bar's karaoke progress back to the system accent colour."
+        )
+        accentColorButton.bezelStyle = .rounded
+        accentColorButton.target = self
+        accentColorButton.action = #selector(useAccentColorForMenuBarKaraokeProgress(_:))
+
+        let checkbox = menuBarKaraokeProgressButton!
+        let titleRect = checkbox.cell?.titleRect(forBounds: checkbox.bounds) ?? .zero
+        let titleInset = checkbox.userInterfaceLayoutDirection == .rightToLeft
+            ? checkbox.bounds.maxX - titleRect.maxX
+            : titleRect.minX
+        // A spacer rather than edge insets: a stack view mirrors its views
+        // for a right-to-left language, but not its insets.
+        let indentation = NSView()
+        indentation.translatesAutoresizingMaskIntoConstraints = false
+        indentation.widthAnchor.constraint(equalToConstant: max(0, titleInset - 8)).isActive = true
+
+        let colorRow = NSStackView(views: [indentation, colorWell, accentColorButton])
+        colorRow.orientation = .horizontal
+        colorRow.alignment = .centerY
+        colorRow.spacing = 8
+        let row = gridView.insertRow(at: gridView.index(of: checkboxRow) + 1, with: [NSGridCell.emptyContentView, colorRow])
+        row.topPadding = 5
+    }
+
+    /// Adds a labelled row above the Musixmatch token's with the Search
+    /// Lyrics panel's layout: one pop-up button item per layout.
+    private func insertSearchPanelLayoutRow() {
+        let label = NSTextField(labelWithString: NSLocalizedString(
+            "Search Lyrics layout:",
+            comment: "Label in the Lab pane for how the Search Lyrics panel lays itself out."
+        ))
+        let popUpButton = searchPanelLayoutPopUpButton
+        for layout in LyricsSearchPanelLayout.allCases {
+            popUpButton.addItem(withTitle: Self.title(of: layout))
+            popUpButton.lastItem?.representedObject = layout.rawValue
+        }
+        popUpButton.target = self
+        popUpButton.action = #selector(searchPanelLayoutChanged(_:))
+
+        let gridView = contentGridView
+        guard let musixmatchRow = gridView.cell(for: musixmatchTokenField)?.row else {
+            preconditionFailure("The Musixmatch token field sits in the Lab pane's grid.")
+        }
+        let row = gridView.insertRow(at: gridView.index(of: musixmatchRow), with: [label, popUpButton])
+        row.topPadding = 5
+        // Centred, as the Musixmatch row below lines its label up with its field.
+        row.yPlacement = .center
+    }
+
+    private static func title(of layout: LyricsSearchPanelLayout) -> String {
+        switch layout {
+        case .split:
+            return NSLocalizedString(
+                "Side by Side",
+                comment: "Lab pane choice of Search Lyrics panel layout: the results in a sidebar, the selected result's preview beside them."
+            )
+        case .stacked:
+            return NSLocalizedString(
+                "Stacked",
+                comment: "Lab pane choice of Search Lyrics panel layout: the results table above the selected result's preview."
+            )
+        }
+    }
+
+    private func selectSearchPanelLayout() {
+        let rawValue = LyricsSearchPanelLayout.resolve(from: defaults).rawValue
+        let index = searchPanelLayoutPopUpButton.indexOfItem(withRepresentedObject: rawValue)
+        if index >= 0 {
+            searchPanelLayoutPopUpButton.selectItem(at: index)
+        }
+    }
+
+    @objc private func searchPanelLayoutChanged(_ sender: NSPopUpButton) {
+        guard let rawValue = sender.selectedItem?.representedObject as? String,
+              let layout = LyricsSearchPanelLayout(rawValue: rawValue) else {
+            return
+        }
+        layout.store(in: defaults)
+    }
+
+    /// Adds the token check's row under the token field in the Apple Music
+    /// box, in the box's own grid: nothing in the label column, the status in
+    /// the control column, as wide as the field above it.
+    private func insertAppleMusicTokenStatusRow() {
+        guard let appleMusicGridView = appleMusicMediaUserTokenField.superview as? NSGridView,
+              let tokenRow = appleMusicGridView.cell(for: appleMusicMediaUserTokenField)?.row
+        else {
+            preconditionFailure("The Apple Music token field sits in the Apple Music box's grid.")
+        }
+        appleMusicTokenStatusRow.buttonHandler = { [weak self] in
+            self?.checkAppleMusicTokenAgain()
+        }
+        let row = appleMusicGridView.insertRow(
+            at: appleMusicGridView.index(of: tokenRow) + 1,
+            with: [NSGridCell.emptyContentView, appleMusicTokenStatusRow]
+        )
+        row.cell(at: 1).xPlacement = .fill
+    }
+
+    /// Asks Apple Music about the saved token again. `AppController` runs
+    /// the check, so the Apple Music source follows the same verdict.
+    private func checkAppleMusicTokenAgain() {
+        Task { @MainActor in await AppController.shared.updateLyricsManager() }
+    }
+
+    /// The colour well shows the stored colour, or the accent colour when
+    /// there is none; the button only does something when there is one.
+    /// Both follow the checkbox, which needs macOS 26.
+    private func refreshMenuBarKaraokeProgressColorControls() {
+        let customColor = defaults[.menuBarKaraokeProgressColor]
+        // Not while the colour panel is driving the well: setting its colour
+        // then would feed the panel back the colour it just sent.
+        if !menuBarKaraokeProgressColorWell.isActive {
+            menuBarKaraokeProgressColorWell.color = customColor ?? .controlAccentColor
+        }
+        let isAvailable: Bool
+        if #available(macOS 26, *) {
+            isAvailable = defaults[.menuBarKaraokeProgressEnabled]
+        } else {
+            isAvailable = false
+        }
+        menuBarKaraokeProgressColorWell.isEnabled = isAvailable
+        menuBarKaraokeAccentColorButton.isEnabled = isAvailable && customColor != nil
+    }
+
+    @objc private func menuBarKaraokeProgressColorChanged(_ sender: NSColorWell) {
+        defaults[.menuBarKaraokeProgressColor] = sender.color
+    }
+
+    @objc private func useAccentColorForMenuBarKaraokeProgress(_ sender: NSButton) {
+        menuBarKaraokeProgressColorWell.deactivate()
+        defaults.remove(.menuBarKaraokeProgressColor)
     }
 
     /// Adds the lyrics translation box above the Apple Music one, built the way
@@ -583,12 +791,7 @@ class PreferenceLabViewController: PreferenceViewController {
     }
 
     @IBAction func musixmatchTokenChanged(_ sender: NSTextField) {
-        let value = sender.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.isEmpty {
-            defaults.remove(.musixmatchToken)
-        } else {
-            defaults[.musixmatchToken] = value
-        }
+        LyricsSourceTokenStore.store(sender.stringValue, for: .musixmatch)
 
         // Update lyrics manager when token changes
         Task { @MainActor in await AppController.shared.updateLyricsManager() }
@@ -600,12 +803,7 @@ class PreferenceLabViewController: PreferenceViewController {
     /// `music.apple.com` cookies). The provider rebuild picks up the new
     /// value and constructs a fresh `AppleMusicSession` against it.
     @IBAction func appleMusicMediaUserTokenChanged(_ sender: NSTextField) {
-        let value = sender.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.isEmpty {
-            defaults.remove(.appleMusicMediaUserToken)
-        } else {
-            defaults[.appleMusicMediaUserToken] = value
-        }
+        LyricsSourceTokenStore.store(sender.stringValue, for: .appleMusicMediaUser)
         Task { @MainActor in await AppController.shared.updateLyricsManager() }
     }
 

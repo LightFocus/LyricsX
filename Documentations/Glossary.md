@@ -36,12 +36,21 @@
 
 ## 覆盖表（selection override table）
 
-`LyricsSelectionOverrideTable`：记录「用户为某首歌手动选定了哪个歌词文件」的一张
-`track id → 文件路径` 表，存在偏好设置里。
+`LyricsSelectionOverrideTable`：记录「用户为某首歌亲手选定了哪份本地歌词」的一张
+`track id → 文件路径或内嵌歌词` 表，存在偏好设置里。
 
 它解决的是顺序问题而非存储问题：自动加载依次查内嵌歌词、音轨旁边的文件、保存目录，
-而用户选定的那条写在保存目录（最末），下次播放会被前两者压过。表里的条目把那一个文件
-提到查找顺序最前，**且不改写用户自己的任何文件**。
+而用户选定的那条写在保存目录（最末），下次播放会被前两者压过；开关关着时内嵌歌词则根本不会被读到。
+表里的条目把那一份歌词提到查找顺序最前，**且不改写用户自己的任何文件**。每一种亲手选歌词的方式
+都经 `AppController.rememberLyricsSelection` 更新它，细节见
+[歌词候选池](Internal/LyricsCandidatePool.md)。
+
+## 写入记录（music lyrics write record）
+
+LyricsX 按曲目记下的、它写进「音乐」歌词字段的内容指纹（`MusicLyricsWriteRecord`，存在偏好
+`LyricsWrittenToMusic`），跨启动保留。自动写入靠它分辨字段里是自己写的还是用户的：只写空字段或覆盖
+记录里那份；否掉歌词时也靠它认出以前启动写进去的那份。不要和覆盖表混淆 —— 覆盖表记的是用户手选了
+哪份本地歌词，写入记录记的是 LyricsX 往「音乐」里写了什么。详见[把歌词写进「音乐」](Internal/MusicLyricsWriting.md)。
 
 ## Route B / name recovery
 
@@ -143,3 +152,28 @@ Translation 框架在本机翻译，要求 macOS 26，只用已下载的语言�
 同一时刻只有一个引擎在跑。存在 `LyricsTranslationEngine` 里；还没选过时由旧的 AI 开关
 （`AILyricsTranslationEnabled`）决定，改引擎时也同步写回这个开关，降级回旧版本时 AI 翻译照旧。
 详见[系统翻译的提案](Evolutions/0021-system-lyrics-translation.md)。
+
+## 正则引擎（pattern engine）
+
+LyricsKit 读歌词文本用哪一套正则（`LyricsPatternEngine`）：`regexBuilder` 是默认，即 RegexBuilder 写的模式；
+`legacy` 是改写前的 `NSRegularExpression` 模式，只在带上改写的第一个版本里保留，由 user defaults 键
+`LyricsKitPatternEngine` 选中。详见 [读歌词文本的正则](Internal/LyricsTextPatterns.md)。
+
+- 不要和「翻译引擎」混淆，也不是系统里实际执行 Swift 正则的 `_StringProcessing`（文档里称「系统的正则引擎」）。
+- 下一版删掉 `legacy` 时，这一条一起删。
+
+## 封面指纹（artwork fingerprint）
+
+判断两张图是不是同一张封面用的签名，`ArtworkFingerprint`：一个 64 位的 dHash（把图分成 9×8 格、比较相邻格子的亮度），
+加一个平均色。每格取的是那一块的平均亮度，所以同一张封面不论 1000 像素还是 100 像素的缩略图，指纹都几乎一样。
+两处用它：实验室「封面相似的歌词加分」给封面和正在播放的歌一致的歌词加分；歌词面板的高清封面在换上之前，
+先用它确认联网找到的大图和播放器给的小图是同一张。判定规则（相差几位算同一张、什么时候还要比颜色）在
+`ArtworkFingerprintComparison`。详见[网易云高清封面的提案](Evolutions/0028-netease-panel-artwork.md)。
+
+## 播放路由（playback route）
+
+正在播放的 App 与系统默认输出设备这一对，`PlaybackRoute`：播放器按 bundle ID 认，设备按
+`AudioOutputDevice.persistentIdentifier` 认，也就是设备的 UID，只有 AirPlay 例外，所有 AirPlay 输出共用 `transport.airplay`
+（AirPlay 设备的 UID 每次连接都换）。「通用」页全局偏移旁的按钮打开的表单，按播放路由各存一个歌词偏移，
+叠加在歌词自带的偏移和全局偏移之上。不是 AVFoundation 的 audio route，那里只有输出端口，不含播放器。
+详见[按播放器与输出设备的歌词偏移](Internal/PlaybackRouteLyricsOffset.md)。

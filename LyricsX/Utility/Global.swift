@@ -89,6 +89,8 @@ extension NSUserInterfaceItemIdentifier {
     static let searchResultColumnArtist = NSUserInterfaceItemIdentifier("SearchResult.TableColumn.Artist")
     static let searchResultColumnSource = NSUserInterfaceItemIdentifier("SearchResult.TableColumn.Source")
     static let searchResultColumnQuality = NSUserInterfaceItemIdentifier("SearchResult.TableColumn.Quality")
+    /// The split layout's single column: title, artist, source and score in one two-line row.
+    static let searchResultColumnSummary = NSUserInterfaceItemIdentifier("SearchResult.TableColumn.Summary")
 }
 
 extension NSStoryboard.SceneIdentifier {
@@ -117,8 +119,19 @@ extension UserDefaults.DefaultsKeys {
     /// desktop lyrics and is on by default, and following it showed the
     /// placeholder on every pause for everyone who had never touched it.
     static let menuBarHidesLyricsWhenPaused = Key<Bool>("MenuBarHidesLyricsWhenPaused")
+    /// The menu bar line draws its sung part in the accent colour as the line
+    /// is sung, for lines with inline time tags, on macOS 26 and later. Off
+    /// by default: every step of the progress costs a replicant snapshot of
+    /// the status item, as scrolling does.
+    static let menuBarKaraokeProgressEnabled = Key<Bool>("MenuBarKaraokeProgressEnabled")
+    /// The colour the menu bar's karaoke progress draws the sung part in.
+    /// Absent — the default, and what "Use Accent Color" goes back to — is
+    /// the system accent colour, which follows System Settings; so it has
+    /// no registered default.
+    static let menuBarKaraokeProgressColor = Key<NSColor>("MenuBarKaraokeProgressColor", transformer: .keyedArchive)
     /// Hidden, for comparing scroll smoothness against CPU by eye: the most
-    /// frames a second a long menu bar lyric moves at on macOS 26 and later.
+    /// frames a second a long menu bar lyric, or its karaoke progress, moves
+    /// at on macOS 26 and later.
     /// Zero or absent means `MenuBarMarqueeLabel`'s default, 60; anything
     /// above the display's refresh rate simply follows the display. Read at
     /// runtime, so `defaults write` takes effect on the next frame.
@@ -140,6 +153,11 @@ extension UserDefaults.DefaultsKeys {
     /// `LyricsSelectionOverrideTable`. Consulted before every automatic lookup
     /// so a manual pick is not undone by an embedded or beside-track file.
     static let lyricsSelectionOverrides = Key<[String: String]>("LyricsSelectionOverrides")
+    /// Track id -> a fingerprint of the lyrics LyricsX last wrote into Music
+    /// for that track, encoded by `MusicLyricsWriteRecord`. Automatic writing
+    /// only replaces what this says LyricsX wrote, so the user's own lyrics in
+    /// Music are left alone.
+    static let lyricsWrittenToMusic = Key<[String: String]>("LyricsWrittenToMusic")
 
     static let selectedLanguage = Key<String?>("SelectedLanguage")
 
@@ -198,7 +216,6 @@ extension UserDefaults.DefaultsKeys {
 
     // Filter
     static let lyricsFilterEnabled = Key<Bool>("LyricsFilterEnabled")
-    static let lyricsSmartFilterEnabled = Key<Bool>("LyricsSmartFilterEnabled")
     static let lyricsFilterKeys = Key<[String]>("LyricsFilterKeys")
 
     // Lab
@@ -224,7 +241,12 @@ extension UserDefaults.DefaultsKeys {
     static let lyricsTranslationStatus = Key<String>("AILyricsTranslationStatus")
 
     static let globalLyricsOffset = Key<Int>("GlobalLyricsOffset")
+    /// `PlaybackRouteLyricsOffsets.storedData`: the offsets set per player and
+    /// output device, added on top of the global offset.
+    static let playbackRouteLyricsOffsets = Key<Data?>("PlaybackRouteLyricsOffsets")
 
+    /// Where the Musixmatch token sat in plain text before it moved to the
+    /// Keychain. Only `LyricsSourceTokenStore` reads it, to move a token still here.
     static let musixmatchToken = Key<String?>("MusixmatchToken")
 
     //
@@ -240,6 +262,11 @@ extension UserDefaults.DefaultsKeys {
     static let appleMusicLyricsBackgroundMode = Key<Int>("AppleMusicLyricsBackgroundMode")
     static let appleMusicLyricsWindowPinned = Key<Bool>("AppleMusicLyricsWindowPinned")
 
+    /// A `LyricsSearchPanelLayout` raw value, read and written through that
+    /// type; picked in the Lab pane. The Search Lyrics panel follows a change
+    /// at once.
+    static let lyricsSearchPanelLayout = Key<String?>(LyricsSearchPanelLayout.userDefaultsKey)
+
     // Source Priority
     /// Superseded by `lyricsSourceOrderingMode`, which `UserDefaultsMigrator`
     /// seeds from it once. Kept readable so downgrading to an older build still
@@ -248,12 +275,21 @@ extension UserDefaults.DefaultsKeys {
     /// A `LyricsSourceOrderingMode` raw value.
     static let lyricsSourceOrderingMode = Key<Int>("LyricsSourceOrderingMode")
     static let lyricsSourcePriorityOrder = Key<[String]>("LyricsSourcePriorityOrder")
+    /// The `LyricsProviders.ServiceID` raw values of the sources switched off
+    /// on the Source pane; read through `LyricsSourceSwitches`. Empty — the
+    /// default — means every source is on.
+    static let disabledLyricsSources = Key<[String]>("DisabledLyricsSources")
     static let lyricsPriorityWindow = Key<Double>("LyricsPriorityWindow")
 
     // Artwork-similarity reranking: when on, candidates whose cover art looks
     // like the currently playing track's artwork get a quality bonus, so the
     // right version surfaces above same-title peers from other artists.
     static let artworkSimilarityBoostEnabled = Key<Bool>("ArtworkSimilarityBoostEnabled")
+
+    // Player-source reranking: when on, candidates from the lyrics source of
+    // the app the track plays in (QQ Music's lyrics while QQ Music plays) get
+    // `PlayerLyricsSourcePolicy.matchBonus`. On by default (UserDefaults.plist).
+    static let playerLyricsSourceBoostEnabled = Key<Bool>("PlayerLyricsSourceBoostEnabled")
 
     // The Apple Music-style panel stretches the cover to roughly 1400 pixels in
     // full screen, well past the thumbnail a player publishes. When on, a
@@ -272,6 +308,8 @@ extension UserDefaults.DefaultsKeys {
     // user consent, which Route A's endpoint does not honor).
     //
     // When empty, the Apple Music provider is not registered.
+    /// Where the Apple Music token sat in plain text before it moved to the
+    /// Keychain. Only `LyricsSourceTokenStore` reads it, to move a token still here.
     static let appleMusicMediaUserToken = Key<String?>("AppleMusicMediaUserToken")
 
     // Storefront override (2-letter country code, e.g. "cn", "us", "jp").
@@ -286,6 +324,7 @@ extension UserDefaults.DefaultsKeys {
 // MARK: - Lyrics Priority
 
 private let artworkMatchBonusKey = Lyrics.Metadata.Key("LyricsX.ArtworkMatchBonus")
+private let isFromPlayerLyricsSourceKey = Lyrics.Metadata.Key("LyricsX.IsFromPlayerLyricsSource")
 private let arrivedAfterPriorityWindowKey = Lyrics.Metadata.Key("LyricsX.ArrivedAfterPriorityWindow")
 
 extension Lyrics {
@@ -305,6 +344,48 @@ extension Lyrics {
     var arrivedAfterPriorityWindow: Bool {
         get { (metadata.data[arrivedAfterPriorityWindowKey] as? Bool) ?? false }
         set { metadata.data[arrivedAfterPriorityWindowKey] = newValue }
+    }
+
+    /// Whether these lyrics came from the lyrics source of the app their track
+    /// was playing in when they arrived. Set once, on arrival, by
+    /// `markPlayerLyricsSource(playerBundleIdentifier:)`.
+    ///
+    /// What is kept is the fact rather than the bonus it earns, so the bonus
+    /// can change without touching lyrics already marked. Kept on the lyrics,
+    /// rather than worked out from the player whenever two candidates are
+    /// compared, because the system-wide now-playing player follows whichever
+    /// app plays last: a comparison that read the player could rank the same
+    /// pool two ways, and the pool's ordered insertion relies on one ranking.
+    var isFromPlayerLyricsSource: Bool {
+        (metadata.data[isFromPlayerLyricsSourceKey] as? Bool) ?? false
+    }
+
+    /// Records whether these lyrics come from the lyrics source of the app
+    /// with `playerBundleIdentifier`.
+    ///
+    /// Call where search results come in, before they go into the candidate
+    /// pool or the search panel's list: nothing reads them yet, so the write
+    /// needs no hop to `DispatchQueue.lyricsDisplay`.
+    func markPlayerLyricsSource(playerBundleIdentifier: String?) {
+        metadata.data[isFromPlayerLyricsSourceKey] = PlayerLyricsSourcePolicy.lyricsService(
+            metadata.service,
+            belongsToPlayerWithBundleIdentifier: playerBundleIdentifier
+        )
+    }
+
+    /// Works out `quality` now, before anything can show these lyrics.
+    ///
+    /// LyricsKit caches the score in `metadata` the first time `quality` is
+    /// read, so that first read is a write. The lyrics on screen are read on
+    /// `DispatchQueue.lyricsDisplay` (the desktop lyrics, the widget's
+    /// snapshot) while candidates are ranked on the main thread, so lyrics
+    /// first scored once they were on screen had their metadata rewritten
+    /// under a reader: picking a file from the Local Lyrics submenu crashed
+    /// about one time in ten. Call this wherever lyrics come in — read from a
+    /// file, imported, found by a search — after the last change that feeds
+    /// the score and before they go on screen or into the candidate pool.
+    func cacheQualityBeforeDisplay() {
+        _ = quality
     }
 }
 
@@ -346,15 +427,20 @@ private func sourcePriorityIndex(of lyrics: Lyrics, in normalizedOrder: [String]
 // its Score column, and it has to show the same one the ordering compares.
 func effectiveQuality(_ lyrics: Lyrics) -> Double {
     // Normalise here rather than leaning on the policy's own guard: NaN would
-    // poison the sum, and the policy would then discard the artwork bonus along
+    // poison the sum, and the policy would then discard the bonuses along
     // with it.
     let quality = lyrics.quality.isFinite ? lyrics.quality : 0
-    return quality + effectiveArtworkBonus(lyrics)
+    return quality + effectiveArtworkBonus(lyrics) + effectivePlayerLyricsSourceBonus(lyrics)
 }
 
 func effectiveArtworkBonus(_ lyrics: Lyrics) -> Double {
     guard defaults[.artworkSimilarityBoostEnabled] else { return 0 }
     return lyrics.artworkMatchBonus
+}
+
+func effectivePlayerLyricsSourceBonus(_ lyrics: Lyrics) -> Double {
+    guard defaults[.playerLyricsSourceBoostEnabled], lyrics.isFromPlayerLyricsSource else { return 0 }
+    return PlayerLyricsSourcePolicy.matchBonus
 }
 
 extension CGFloat: @retroactive DefaultConstructible {}

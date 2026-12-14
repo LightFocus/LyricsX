@@ -30,11 +30,10 @@ final class AppController: NSObject {
 
     @Published var currentLyrics: Lyrics? {
         willSet {
-            willChangeValue(forKey: "lyricsOffset")
             currentLineIndex = nil
         }
         didSet {
-            didChangeValue(forKey: "lyricsOffset")
+            announceLyricsOffsetChange()
             scheduleCurrentLineCheck()
             performOnLyricsDisplayQueue {
                 startLyricsTranslation(for: currentLyrics)
@@ -47,7 +46,7 @@ final class AppController: NSObject {
     var searchRequest: LyricsSearchRequest?
     var searchTask: Task<Void, Never>?
 
-    /// What `writeToiTunes` last put into Music, and into which track.
+    /// What `writeLyricsToMusic` last put into Music, and into which track.
     /// Rejected lyrics come back out of Music only while it still holds
     /// LyricsX's own text, and by then the lyrics on screen may write something
     /// else — a translation arrived, the offset moved — so the comparison takes
@@ -63,6 +62,14 @@ final class AppController: NSObject {
     /// The track the pool was filled for. A search that outlives a track change
     /// would otherwise drop its results into the next track's pool.
     private var candidatePoolTrackId: String?
+
+    /// The track the automatic search last started for, cleared at every
+    /// track change and kept once the search ends. Only this track is
+    /// searched again by `retryAutomaticSearchIfNeeded()`, so a track whose
+    /// lookup never reached the search — a hand pick, lyrics that end the
+    /// lookup, a rejected track or album — is left alone. Confined to the
+    /// lyrics display queue, like the pool.
+    private var automaticSearchTrackID: String?
 
     /// Set once the user picks a candidate by hand. While pinned, arriving
     /// results still enter the pool but never replace `currentLyrics` —
@@ -88,6 +95,15 @@ final class AppController: NSObject {
     /// download. Set on the lyrics display queue.
     @Published private(set) var systemTranslationLanguagePairToDownload: SystemTranslationLanguagePair?
 
+    /// Where the check of the Apple Music `media-user-token` stands, for the
+    /// Lab pane. Set on the main actor by `updateLyricsManager()`, which runs
+    /// the check and adds the Apple Music source only once it passes.
+    @Published private(set) var appleMusicTokenCheck: AppleMusicTokenCheck = .noToken
+
+    /// Counts `updateLyricsManager()` calls, so a token check that returns
+    /// after a newer call started is dropped. Main actor only.
+    private var lyricsManagerUpdateGeneration = 0
+
     /// What a "next candidate" request ended up doing. Published rather than
     /// returned because the replenish path resolves asynchronously, and both
     /// paths should reach the same one piece of UI.
@@ -98,6 +114,11 @@ final class AppController: NSObject {
     private var cancelBag = Set<AnyCancellable>()
 
     private let widgetDataStore = WidgetDataStore(groupIdentifier: lyricsXGroupIdentifier)
+
+    /// The widget's cover for the playing track, so a snapshot written on a
+    /// lyric line does not draw and encode it again. Read and written on
+    /// `DispatchQueue.lyricsDisplay`.
+    private var widgetCoverArtworkCache = WidgetCoverArtworkCache()
 
     private lazy var widgetReloadCoordinator = WidgetReloadCoordinator { [unowned self] playbackState in
         writeWidgetSnapshot(playbackState: playbackState)
@@ -118,6 +139,25 @@ final class AppController: NSObject {
         }
     }
 
+    /// `lyricsOffset` reads the offset of `currentLyrics`, so replacing the
+    /// lyrics changes it. Among its observers are Cocoa bindings — the status
+    /// menu's offset field — which update their control on whatever thread
+    /// the change is announced on, and `currentLyrics` is replaced on the
+    /// lyrics display queue at every track change. So the change is announced
+    /// on the main thread, once the new lyrics are in place; a binding reads
+    /// the new value then.
+    private func announceLyricsOffsetChange() {
+        let announce = { [self] in
+            willChangeValue(forKey: "lyricsOffset")
+            didChangeValue(forKey: "lyricsOffset")
+        }
+        if Thread.isMainThread {
+            announce()
+        } else {
+            DispatchQueue.main.async(execute: announce)
+        }
+    }
+
     private override init() {
         self.lyricsManager = LyricsProviders.Group()
         super.init()
@@ -134,11 +174,13 @@ final class AppController: NSObject {
             .receive(on: DispatchQueue.lyricsDisplay)
             .invoke(AppController.playbackStateChanged, weaklyOn: self)
             .store(in: &cancelBag)
-        // `lyrics.adjustedTimeDelay` reads `globalLyricsOffset` dynamically, so a
-        // change must reschedule `currentLineIndex`. Per-track offset is handled
-        // by the `lyricsOffset` setter; the global key has no setter path here.
+        // `lyrics.adjustedTimeDelay` reads `globalLyricsOffset` and the
+        // current playback route's offset dynamically, so a change to either
+        // must reschedule `currentLineIndex`. Per-track offset is handled by
+        // the `lyricsOffset` setter; neither of these has a setter path here.
         defaults.publisher(for: [.globalLyricsOffset])
             .signal()
+            .merge(with: PlaybackRouteLyricsOffsetController.shared.currentRouteOffsetDidChange)
             .receive(on: DispatchQueue.lyricsDisplay)
             .sink { [weak self] in
                 self?.scheduleCurrentLineCheck()
@@ -257,32 +299,24 @@ final class AppController: NSObject {
 
     @MainActor
     func updateLyricsManager() async {
-        let musixmatchToken = defaults[.musixmatchToken].flatMap { $0.isEmpty ? nil : $0 }
-        var providers: [LyricsProvider] = [
-            LyricsProviders.Service.netease.create(),
-            LyricsProviders.Service.qq.create(),
-            LyricsProviders.Service.kugou.create(),
-            LyricsProviders.Service.lrclib.create(),
-            LyricsProviders.Service.musixmatch.create(.init(usertoken: musixmatchToken)),
+        lyricsManagerUpdateGeneration += 1
+        let generation = lyricsManagerUpdateGeneration
+
+        // A source the user switched off on the Source pane is never created,
+        // so no search — automatic, the search panel's or the next-candidate
+        // refill — sends it a request.
+        let sourceSwitches = LyricsSourceSwitches(disabledSourceIdentifiers: defaults[.disabledLyricsSources])
+        let musixmatchToken = LyricsSourceTokenStore.token(.musixmatch)
+        var tokenFreeProviders: [LyricsProvider] = [
+            LyricsProviders.Service.netease,
+            LyricsProviders.Service.qq,
+            LyricsProviders.Service.kugou,
+            LyricsProviders.Service.lrclib,
         ]
-        // Route A: official Apple Music syllable-lyrics via amp-api. Only
-        // registered when the user supplied a `media-user-token` AND the
-        // provider can actually reach amp-api with it (`isAuthorized` hits
-        // `/v1/me/storefront` once, cached per-instance) — without that,
-        // every fetch would 401 and pollute the result stream.
-        if #available(macOS 12.0, *),
-           let token = defaults[.appleMusicMediaUserToken],
-           !token.isEmpty {
-            let appleMusicProvider = LyricsProviders.Service.appleMusic.create(
-                .init(
-                    mediaUserToken: token,
-                    storefrontOverride: defaults[.appleMusicStorefront].flatMap { $0.isEmpty ? nil : $0 },
-                    languageOverride: defaults[.appleMusicLanguage].flatMap { $0.isEmpty ? nil : $0 }
-                )
-            )
-            if await appleMusicProvider.isAuthorized {
-                providers.append(appleMusicProvider)
-            }
+        .filter { sourceSwitches.isEnabled($0.id) }
+        .map { $0.create() }
+        if sourceSwitches.isEnabled(.musixmatch) {
+            tokenFreeProviders.append(LyricsProviders.Service.musixmatch.create(.init(usertoken: musixmatchToken)))
         }
         // Route B: for Apple Music tracks, a search plugin recovers the
         // native-script name via the Apple Music catalog so the providers
@@ -292,7 +326,65 @@ final class AppController: NSObject {
         if #available(macOS 12.0, *), defaults[.appleMusicNameRecoveryEnabled], selectedPlayer.name == .appleMusic {
             plugins.append(AppleMusicNameRecoveryPlugin())
         }
-        lyricsManager = LyricsProviders.Group(providers: providers, plugins: plugins)
+        // Installed before the token check below, which waits on the
+        // network: a search that starts meanwhile — the first track after
+        // launch — still has every source that needs no token.
+        lyricsManager = LyricsProviders.Group(providers: tokenFreeProviders, plugins: plugins)
+
+        // Route A: official Apple Music syllable-lyrics via amp-api. Only
+        // added once amp-api has accepted the user's `media-user-token` —
+        // without that, every fetch would fail and pollute the result
+        // stream. The verdict is published for the Lab pane.
+        guard #available(macOS 12.0, *),
+              let token = LyricsSourceTokenStore.token(.appleMusicMediaUser)
+        else {
+            appleMusicTokenCheck = .noToken
+            return
+        }
+        appleMusicTokenCheck = .checking
+        let options = LyricsProviders.AppleMusicOptions(
+            mediaUserToken: token,
+            storefrontOverride: defaults[.appleMusicStorefront].flatMap { $0.isEmpty ? nil : $0 },
+            languageOverride: defaults[.appleMusicLanguage].flatMap { $0.isEmpty ? nil : $0 }
+        )
+        let status = await LyricsProviders.Service.appleMusic.authorizationStatus(for: options)
+        // A newer call has installed its own sources and started its own
+        // check while this one waited; this verdict is about settings that
+        // may no longer hold.
+        guard generation == lyricsManagerUpdateGeneration else { return }
+
+        appleMusicTokenCheck = .finished(status)
+        // The check above runs even with Apple Music switched off: its verdict
+        // is what the Lab pane shows under the token field.
+        if appleMusicTokenCheck.includesAppleMusicLyrics, sourceSwitches.isEnabled(.appleMusic) {
+            lyricsManager = LyricsProviders.Group(
+                providers: tokenFreeProviders + [LyricsProviders.Service.appleMusic.create(options)],
+                plugins: plugins
+            )
+            retryAutomaticSearchIfNeeded()
+        }
+    }
+
+    /// The Apple Music source has just joined. The automatic search for the
+    /// playing track may have started before it did — while the token check
+    /// was out, as for the first track after launch — so the track is
+    /// searched again, but only while that search has put nothing on screen
+    /// and the user has picked nothing by hand. Lyrics another source already
+    /// showed stay, and Apple Music's wait for the track's next search; why is
+    /// in `Documentations/ReviewDecisions.md`.
+    private func retryAutomaticSearchIfNeeded() {
+        guard let trackID = selectedPlayer.currentTrack?.id else { return }
+        DispatchQueue.lyricsDisplay.async { [weak self] in
+            guard let self,
+                  self.automaticSearchTrackID == trackID,
+                  selectedPlayer.currentTrack?.id == trackID,
+                  self.currentLyrics == nil,
+                  !self.candidateSelectionIsPinned
+            else {
+                return
+            }
+            self.currentTrackChanged()
+        }
     }
 
     var currentLineCheckSchedule: Cancellable?
@@ -387,17 +479,74 @@ final class AppController: NSObject {
         return min(1, wrapCheckTime - playbackTime)
     }
 
-    func writeToiTunes(overwrite: Bool) {
+    /// Where LyricsX talks to Music for the lyrics it reads and writes there:
+    /// the lookup behind `rememberLyricsSelection`, which reads the track's
+    /// embedded lyrics, writing lyrics into Music and taking rejected ones
+    /// back out. An Apple Event blocks until Music answers, which takes a
+    /// while when Music is busy — syncing its library, showing a dialog — so
+    /// none of this runs on the main thread. Serial, so that picks made in a
+    /// row reach the table of hand picks in order, and so that the record of
+    /// the last write is only touched here.
+    private let musicScriptingQueue = DispatchQueue(label: "LyricsX.MusicScripting", qos: .userInitiated)
+
+    /// Whether Music plays `track` right now. The scripting object behind a
+    /// track reads and writes whatever Music plays *now*, not the track it
+    /// came with, and the player's cached current track can still say
+    /// `track` for a moment after Music moved on, so Music itself is asked
+    /// for the persistent ID too. Other players have no such live object.
+    private func musicIsPlaying(_ track: MusicTrack) -> Bool {
+        guard let playingTrack = selectedPlayer.currentTrack, playingTrack.id == track.id else {
+            return false
+        }
         guard selectedPlayer.name == .appleMusic,
-              let currentLyrics = currentLyrics,
-              let track = selectedPlayer.currentTrack,
-              let scriptingBridgeTrack = track.originalTrack,
-              overwrite || (scriptingBridgeTrack.value(forKey: "lyrics") as! String?)?.isEmpty != false else {
+              let scriptingBridgeTrack = playingTrack.originalTrack,
+              scriptingBridgeTrack.responds(to: Selector(("persistentID"))) else {
+            return true
+        }
+        return scriptingBridgeTrack.value(forKey: "persistentID") as? String == track.id
+    }
+
+    /// Writes the lyrics on screen into Music's lyrics field for `track`.
+    ///
+    /// Automatic writing — after a search, a hand pick, or a result applied
+    /// from the search panel — only fills an empty field or replaces text
+    /// LyricsX wrote there itself and nobody edited since
+    /// (`MusicLyricsWriteRecord`). The status menu's item replaces whatever
+    /// is there, because the user asked for exactly that.
+    ///
+    /// `track` is the track the lyrics belong to, and nothing is written
+    /// unless Music still plays it when the write happens, on
+    /// `musicScriptingQueue`: otherwise a search that ended as the track
+    /// changed would put one track's lyrics into the next one's.
+    func writeLyricsToMusic(for track: MusicTrack, automatically: Bool) {
+        guard selectedPlayer.name == .appleMusic, let currentLyrics else {
             return
         }
+        // Read here, where the lyrics on screen are read, not on the queue.
         let content = musicLyricsContent(for: currentLyrics)
-        scriptingBridgeTrack.setValue(content, forKey: "lyrics")
-        lastLyricsWrittenToMusic = (track.id, content)
+        musicScriptingQueue.async { [self] in
+            guard musicIsPlaying(track), let scriptingBridgeTrack = selectedPlayer.currentTrack?.originalTrack else {
+                return
+            }
+            if automatically {
+                let lyricsInMusic = scriptingBridgeTrack.value(forKey: "lyrics") as? String
+                guard MusicLyricsWriteRecord.allowsAutomaticWrite(
+                    over: lyricsInMusic,
+                    forTrackId: track.id,
+                    in: defaults[.lyricsWrittenToMusic]
+                ) else {
+                    return
+                }
+            }
+            scriptingBridgeTrack.setValue(content, forKey: "lyrics")
+            lastLyricsWrittenToMusic = (track.id, content)
+            defaults[.lyricsWrittenToMusic] = MusicLyricsWriteRecord.recording(
+                content,
+                forTrackId: track.id,
+                in: defaults[.lyricsWrittenToMusic],
+                at: Date()
+            )
+        }
     }
 
     /// Takes rejected lyrics back out of Music, where automatic writing may
@@ -408,22 +557,35 @@ final class AppController: NSObject {
         guard selectedPlayer.name == .appleMusic else {
             return
         }
-        var contentsLyricsXWrote: [String] = []
-        if let lastLyricsWrittenToMusic, lastLyricsWrittenToMusic.trackIdentifier == track.id {
-            contentsLyricsXWrote.append(lastLyricsWrittenToMusic.content)
+        // A write the record no longer holds — trimmed, or from a release
+        // before the record existed — still wrote what the rejected lyrics
+        // write now, unless the preferences changed since. Taken here,
+        // before they leave the screen.
+        let rejectedLyricsContent = currentLyrics.map { musicLyricsContent(for: $0) }
+        musicScriptingQueue.async { [self] in
+            guard musicIsPlaying(track) else {
+                return
+            }
+            var contentsLyricsXWrote: [String] = []
+            if let lastLyricsWrittenToMusic, lastLyricsWrittenToMusic.trackIdentifier == track.id {
+                contentsLyricsXWrote.append(lastLyricsWrittenToMusic.content)
+            }
+            if let rejectedLyricsContent {
+                contentsLyricsXWrote.append(rejectedLyricsContent)
+            }
+            let lyricsInMusic = track.lyrics
+            guard MusicLyricsWriteRecord.lyricsXWrote(
+                lyricsInMusic,
+                forTrackId: track.id,
+                in: defaults[.lyricsWrittenToMusic]
+            ) || LyricsStoragePolicy.clearsLyricsInMusicWhenRejected(
+                lyricsInMusic: lyricsInMusic,
+                contentsLyricsXWrote: contentsLyricsXWrote
+            ) else {
+                return
+            }
+            track.setLyrics("")
         }
-        // A write from an earlier launch left no record, but wrote what the
-        // rejected lyrics still write.
-        if let currentLyrics {
-            contentsLyricsXWrote.append(musicLyricsContent(for: currentLyrics))
-        }
-        guard LyricsStoragePolicy.clearsLyricsInMusicWhenRejected(
-            lyricsInMusic: track.lyrics,
-            contentsLyricsXWrote: contentsLyricsXWrote
-        ) else {
-            return
-        }
-        track.setLyrics("")
     }
 
     /// Stops both searches that may still be running for the current track,
@@ -437,7 +599,7 @@ final class AppController: NSObject {
         candidateReplenishTask?.cancel()
     }
 
-    /// The text `writeToiTunes` puts into Music for `lyrics` under the current
+    /// The text `writeLyricsToMusic` puts into Music for `lyrics` under the current
     /// preferences.
     private func musicLyricsContent(for lyrics: Lyrics) -> String {
         let content: String
@@ -489,6 +651,7 @@ final class AppController: NSObject {
         currentLyrics = nil
         currentLineIndex = nil
         searchTask?.cancel()
+        automaticSearchTrackID = nil
         resetLyricsCandidatePool()
         guard let track = selectedPlayer.currentTrack else {
             Task { await ArtworkSimilarityScorer.shared.updateNowPlaying(image: nil, trackId: nil) }
@@ -506,88 +669,21 @@ final class AppController: NSObject {
             return
         }
 
-        // A candidate the user switched to by hand outranks every automatic
-        // lookup below — including lyrics embedded in the audio file and lyrics
-        // sitting beside it, either of which would otherwise win on order alone
-        // and silently undo the choice.
-        if let overrideURL = userSelectedLyricsURL(forTrackId: track.id),
-           let lyrics = loadLyrics(
-               at: overrideURL,
-               securityScopedURL: defaults.lyricsSecurityScopedDirectory(containing: overrideURL),
-               title: title,
-               artist: artist
-           ) {
-            currentLyrics = lyrics
-            adoptAsSoleLyricsCandidate(lyrics)
+        // A pick the user made by hand outranks every automatic lookup below —
+        // including lyrics embedded in the audio file and lyrics sitting beside
+        // it, either of which would otherwise win on order alone and silently
+        // undo the choice.
+        if let selectedLyrics = loadUserSelectedLyrics(for: track, title: title, artist: artist) {
+            currentLyrics = selectedLyrics
+            adoptAsSoleLyricsCandidate(selectedLyrics)
             return
         }
 
-        var candidateLyricsFiles: [LyricsLookupCandidateFile] = []
-
-        if defaults[.loadLyricsBesideTrack] {
-            if let embeddedLyrics = track.lyrics, !embeddedLyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                if let lyrics = Lyrics(embeddedLyrics) {
-                    if lyrics.metadata.title == nil || lyrics.metadata.title?.isEmpty == true {
-                        lyrics.metadata.title = title
-                    }
-                    if lyrics.metadata.artist == nil || lyrics.metadata.artist?.isEmpty == true {
-                        lyrics.metadata.artist = artist
-                    }
-                    lyrics.applyQQMusicKanaFurigana()
-                    lyrics.filtrate()
-                    lyrics.recognizeLanguage()
-                    currentLyrics = lyrics
-                    adoptAsSoleLyricsCandidate(lyrics)
-                    return
-                }
-            }
-            if let besideTrackBaseURL = track.localFileURL?.deletingPathExtension() {
-                candidateLyricsFiles += [
-                    LyricsLookupCandidateFile(
-                        fileURL: besideTrackBaseURL.appendingPathExtension("lrcx"),
-                        isSecurityScoped: false,
-                        allowsFurtherSearching: false,
-                        isLibraryFile: false
-                    ),
-                    LyricsLookupCandidateFile(
-                        fileURL: besideTrackBaseURL.appendingPathExtension("lrc"),
-                        isSecurityScoped: false,
-                        allowsFurtherSearching: false,
-                        isLibraryFile: false
-                    ),
-                ]
-            }
-        }
-
-        // The library is the only layer the "ignore saved lyrics" switch covers:
-        // everything above is either the user's own file or the user's own
-        // choice, and neither is a cache to be bypassed. It is read even when
-        // the switch is on, because the file itself says whether the switch
-        // applies to it — and that can only be seen after reading it.
-        candidateLyricsFiles += librarySearchFiles(title: title, artist: artist)
-
-        for candidateFile in candidateLyricsFiles {
-            if let lyrics = loadLyrics(
-                at: candidateFile.fileURL,
-                securityScopedURL: candidateFile.isSecurityScoped ? candidateFile.fileURL : nil,
-                title: title,
-                artist: artist
-            ) {
-                // The switch means "do not trust what LyricsX saved for itself".
-                // Lyrics the user applied by hand were never LyricsX's own
-                // decision, so they stay in play.
-                if candidateFile.isLibraryFile,
-                   defaults[.ignoreCachedLyricsLibrary],
-                   !lyrics.isUserPicked {
-                    continue
-                }
-                currentLyrics = lyrics
-                adoptAsSoleLyricsCandidate(lyrics)
-                if candidateFile.allowsFurtherSearching {
-                    break
-                } else {
-                    return
-                }
+        if let lookupResult = automaticLocalLookup(for: track, title: title, artist: artist) {
+            currentLyrics = lookupResult.lyrics
+            adoptAsSoleLyricsCandidate(lookupResult.lyrics)
+            if lookupResult.endsLookup {
+                return
             }
         }
 
@@ -604,6 +700,7 @@ final class AppController: NSObject {
         startLyricsTranslation(for: currentLyrics)
 
         searchRequest = request
+        automaticSearchTrackID = track.id
         searchTask = Task { @MainActor in
             do {
                 // Accept the first arrived lyrics immediately,
@@ -652,7 +749,7 @@ final class AppController: NSObject {
                 loadLibraryLyricsIfSearchFoundNothing(for: track, title: title, artist: artist)
 
                 if defaults[.writeToiTunesAutomatically] {
-                    writeToiTunes(overwrite: true)
+                    writeLyricsToMusic(for: track, automatically: true)
                 }
             } catch {
                 #log(.error, "Failed to fetch lyrics: \(error.localizedDescription, privacy: .public)")
@@ -1249,6 +1346,13 @@ final class AppController: NSObject {
         lyrics.filtrate()
         lyrics.recognizeLanguage()
         lyrics.metadata.needsPersist = true
+        // Past the guards above, the player plays the track these lyrics were
+        // searched for, so its app is the one they are ranked against.
+        lyrics.markPlayerLyricsSource(playerBundleIdentifier: selectedPlayer.currentPlayerBundleIdentifier)
+        // The first result goes into an empty pool and may go on screen
+        // without being compared with anything; the next result's comparison
+        // would then score it for the first time while it is on screen.
+        lyrics.cacheQualityBeforeDisplay()
 
         // Entering the pool is unconditional: losing the display contest says
         // nothing about whether the user might want this candidate. Only the
@@ -1454,11 +1558,11 @@ final class AppController: NSObject {
             currentLyrics = lyrics
             return lyrics.persist()
         }
-        if didPersist {
-            recordUserSelectionIfAutomaticLookupWouldOverrideIt(lyrics, for: track)
+        if didPersist, let persistedURL = lyrics.metadata.localURL {
+            rememberLyricsSelection(.file(persistedURL), for: track)
         }
         if defaults[.writeToiTunesAutomatically] {
-            writeToiTunes(overwrite: true)
+            writeLyricsToMusic(for: track, automatically: true)
         }
     }
 
@@ -1470,52 +1574,133 @@ final class AppController: NSObject {
         candidateSelectionIsPinned = true
     }
 
-    private func userSelectedLyricsURL(forTrackId trackId: String) -> URL? {
-        LyricsSelectionOverrideTable
-            .filePath(forTrackId: trackId, in: defaults[.lyricsSelectionOverrides])
-            .map { URL(fileURLWithPath: $0) }
-    }
-
-    /// Records the pick only when the automatic lookup order would otherwise
-    /// beat it — an embedded or beside-track file is consulted first, so
-    /// without this the choice would last exactly one play.
-    private func recordUserSelectionIfAutomaticLookupWouldOverrideIt(_ lyrics: Lyrics, for track: MusicTrack) {
-        guard let persistedURL = lyrics.metadata.localURL else {
-            return
-        }
-        guard defaults[.loadLyricsBesideTrack], automaticLookupPrecedes(persistedURL, for: track) else {
-            // Nothing is consulted ahead of the file just written, so the plain
-            // lookup order already resolves to it.
-            defaults[.lyricsSelectionOverrides] = LyricsSelectionOverrideTable.removing(
-                trackId: track.id,
-                from: defaults[.lyricsSelectionOverrides]
+    /// The lyrics the user picked by hand for `track`, read from wherever the
+    /// pick was: a file, or the lyrics embedded in the track. `nil` when there
+    /// is no pick or it can no longer be read — the file is gone, or the track
+    /// has lost its lyrics — so the automatic lookup takes over.
+    private func loadUserSelectedLyrics(for track: MusicTrack, title: String, artist: String) -> Lyrics? {
+        switch LyricsSelectionOverrideTable.selection(forTrackId: track.id, in: defaults[.lyricsSelectionOverrides]) {
+        case .file(let fileURL):
+            return loadLyrics(
+                at: fileURL,
+                securityScopedURL: defaults.lyricsSecurityScopedDirectory(containing: fileURL),
+                title: title,
+                artist: artist
             )
-            return
+        case .embedded:
+            return track.lyrics.flatMap { loadEmbeddedLyrics($0, title: title, artist: artist) }
+        case nil:
+            return nil
         }
-        defaults[.lyricsSelectionOverrides] = LyricsSelectionOverrideTable.recording(
-            filePath: persistedURL.path,
-            forTrackId: track.id,
-            in: defaults[.lyricsSelectionOverrides],
-            at: Date()
-        )
     }
 
-    private func automaticLookupPrecedes(_ persistedURL: URL, for track: MusicTrack) -> Bool {
-        if let embeddedLyrics = track.lyrics,
-           !embeddedLyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return true
+    /// What the automatic lookup reads before it searches, with the table of
+    /// hand picks left out of it.
+    private struct AutomaticLocalLookupResult {
+        let source: LocalLyricsSource
+        let lyrics: Lyrics
+        /// `false` for a plain `.lrc` in the library: it goes on screen, but
+        /// the search still runs and may replace it.
+        let endsLookup: Bool
+    }
+
+    /// The first local lyrics the automatic lookup puts on screen for
+    /// `track`, in its order: the embedded lyrics, then the `.lrcx` and `.lrc`
+    /// beside the track — both layers only with "load lyrics beside the
+    /// track" on — then the library.
+    private func automaticLocalLookup(for track: MusicTrack, title: String, artist: String) -> AutomaticLocalLookupResult? {
+        var candidateLyricsFiles: [LyricsLookupCandidateFile] = []
+
+        if defaults[.loadLyricsBesideTrack] {
+            if let embeddedLyrics = track.lyrics,
+               let lyrics = loadEmbeddedLyrics(embeddedLyrics, title: title, artist: artist) {
+                return AutomaticLocalLookupResult(source: .embedded, lyrics: lyrics, endsLookup: true)
+            }
+            if let besideTrackBaseURL = track.localFileURL?.deletingPathExtension() {
+                candidateLyricsFiles += [
+                    LyricsLookupCandidateFile(
+                        fileURL: besideTrackBaseURL.appendingPathExtension("lrcx"),
+                        isSecurityScoped: false,
+                        allowsFurtherSearching: false,
+                        isLibraryFile: false
+                    ),
+                    LyricsLookupCandidateFile(
+                        fileURL: besideTrackBaseURL.appendingPathExtension("lrc"),
+                        isSecurityScoped: false,
+                        allowsFurtherSearching: false,
+                        isLibraryFile: false
+                    ),
+                ]
+            }
         }
-        guard let besideTrackBaseURL = track.localFileURL?.deletingPathExtension() else {
-            return false
+
+        // The library is the only layer the "ignore saved lyrics" switch covers:
+        // everything above is either the user's own file or the user's own
+        // choice, and neither is a cache to be bypassed. It is read even when
+        // the switch is on, because the file itself says whether the switch
+        // applies to it — and that can only be seen after reading it.
+        candidateLyricsFiles += librarySearchFiles(title: title, artist: artist)
+
+        for candidateFile in candidateLyricsFiles {
+            guard let lyrics = loadLyrics(
+                at: candidateFile.fileURL,
+                securityScopedURL: candidateFile.isSecurityScoped ? candidateFile.fileURL : nil,
+                title: title,
+                artist: artist
+            ) else {
+                continue
+            }
+            // The switch means "do not trust what LyricsX saved for itself".
+            // Lyrics the user applied by hand were never LyricsX's own
+            // decision, so they stay in play.
+            if candidateFile.isLibraryFile,
+               defaults[.ignoreCachedLyricsLibrary],
+               !lyrics.isUserPicked {
+                continue
+            }
+            return AutomaticLocalLookupResult(
+                source: .file(candidateFile.fileURL),
+                lyrics: lyrics,
+                endsLookup: !candidateFile.allowsFurtherSearching
+            )
         }
-        let besideTrackURLs = [
-            besideTrackBaseURL.appendingPathExtension("lrcx"),
-            besideTrackBaseURL.appendingPathExtension("lrc"),
-        ]
-        guard !besideTrackURLs.contains(persistedURL) else {
-            return false
+        return nil
+    }
+
+    /// Writes a hand pick for `track` into the table of hand picks, or drops
+    /// the track's entry when the automatic lookup settles on the pick by
+    /// itself. Every way of picking lyrics by hand calls this once the pick is
+    /// on disk — the next-candidate shortcut, the search panel, an import and
+    /// the Local Lyrics menu — because an entry an earlier pick left behind
+    /// outranks the whole lookup and would bring that pick back on the next
+    /// play.
+    ///
+    /// Returns at once: the lookup reads the track's embedded lyrics over
+    /// Apple Events, so the table is updated on `musicScriptingQueue`.
+    func rememberLyricsSelection(_ pick: LocalLyricsSource, for track: MusicTrack) {
+        musicScriptingQueue.async { [self] in
+            // The lookup reads the embedded lyrics and the file beside the
+            // track from whatever Music plays now, not from `track`. For a
+            // track that is not playing — the search panel saves picks for one
+            // that has stopped — it would read another track's and could drop
+            // this one's entry, so it only counts while `track` plays from
+            // before the lookup to after it. An entry the lookup did not need
+            // costs nothing.
+            var automaticLookupResult: LocalLyricsSource?
+            if musicIsPlaying(track),
+               let lookupResult = automaticLocalLookup(for: track, title: track.title ?? "", artist: track.artist ?? ""),
+               lookupResult.endsLookup,
+               musicIsPlaying(track) {
+                automaticLookupResult = lookupResult.source
+            }
+            defaults[.lyricsSelectionOverrides] = LyricsSelectionOverrideTable.remembering(
+                pick,
+                forTrackId: track.id,
+                automaticLookupResult: automaticLookupResult,
+                in: defaults[.lyricsSelectionOverrides],
+                at: Date()
+            )
         }
-        return besideTrackURLs.contains { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     private func loadLyrics(at fileURL: URL, securityScopedURL: URL?, title: String, artist: String) -> Lyrics? {
@@ -1537,6 +1722,25 @@ final class AppController: NSObject {
         lyrics.applyQQMusicKanaFurigana()
         lyrics.filtrate()
         lyrics.recognizeLanguage()
+        lyrics.cacheQualityBeforeDisplay()
+        return lyrics
+    }
+
+    private func loadEmbeddedLyrics(_ embeddedLyrics: String, title: String, artist: String) -> Lyrics? {
+        guard !embeddedLyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let lyrics = Lyrics(embeddedLyrics) else {
+            return nil
+        }
+        if lyrics.metadata.title == nil || lyrics.metadata.title?.isEmpty == true {
+            lyrics.metadata.title = title
+        }
+        if lyrics.metadata.artist == nil || lyrics.metadata.artist?.isEmpty == true {
+            lyrics.metadata.artist = artist
+        }
+        lyrics.applyQQMusicKanaFurigana()
+        lyrics.filtrate()
+        lyrics.recognizeLanguage()
+        lyrics.cacheQualityBeforeDisplay()
         return lyrics
     }
 
@@ -1585,7 +1789,11 @@ final class AppController: NSObject {
         } else {
             scoredLyrics = lyrics
         }
-        scoredLyrics.artworkMatchBonus = ArtworkSimilarityScorer.matchBonus
+        // On the lyrics display queue: these lyrics may be on screen, and the
+        // bonus is kept in their metadata, which that queue reads.
+        performOnLyricsDisplayQueue {
+            scoredLyrics.artworkMatchBonus = ArtworkSimilarityScorer.matchBonus
+        }
         // The bonus changed this candidate's rank, so the pool has to be
         // re-sorted; the selection stays on whatever object it was pointing at.
         lyricsCandidatePool.resort()
@@ -1603,6 +1811,87 @@ final class AppController: NSObject {
             currentLyrics = scoredLyrics
             lyricsCandidatePool.selectCandidate(identicalTo: scoredLyrics)
         }
+    }
+
+    // MARK: Local Lyrics
+
+    /// Lyrics the Local Lyrics menu can put on screen, already read and
+    /// prepared the way the automatic lookup prepares them.
+    struct LocalLyricsChoice {
+        let source: LocalLyricsSource
+        /// The copy in LyricsX's own library, as opposed to a file beside the track.
+        let isLibraryFile: Bool
+        let lyrics: Lyrics
+    }
+
+    /// Every local source `track` has, in the order the automatic lookup
+    /// consults them: the embedded lyrics, the `.lrcx` and `.lrc` beside the
+    /// track, and the library copy the lookup would read.
+    ///
+    /// Blocks on the embedded lyrics, which come from the player over Apple
+    /// Events, and on reading the files, so call it off the main thread.
+    func localLyricsChoices(for track: MusicTrack) -> [LocalLyricsChoice] {
+        let title = track.title ?? ""
+        let artist = track.artist ?? ""
+        var choices: [LocalLyricsChoice] = []
+        if let embeddedLyrics = track.lyrics,
+           let lyrics = loadEmbeddedLyrics(embeddedLyrics, title: title, artist: artist) {
+            choices.append(LocalLyricsChoice(source: .embedded, isLibraryFile: false, lyrics: lyrics))
+        }
+        if let besideTrackBaseURL = track.localFileURL?.deletingPathExtension() {
+            for pathExtension in ["lrcx", "lrc"] {
+                let fileURL = besideTrackBaseURL.appendingPathExtension(pathExtension)
+                if let lyrics = loadLyrics(at: fileURL, securityScopedURL: nil, title: title, artist: artist) {
+                    choices.append(LocalLyricsChoice(source: .file(fileURL), isLibraryFile: false, lyrics: lyrics))
+                }
+            }
+        }
+        for candidateFile in librarySearchFiles(title: title, artist: artist)
+            where !choices.contains(where: { $0.source == .file(candidateFile.fileURL) }) {
+            if let lyrics = loadLyrics(
+                at: candidateFile.fileURL,
+                securityScopedURL: candidateFile.isSecurityScoped ? candidateFile.fileURL : nil,
+                title: title,
+                artist: artist
+            ) {
+                choices.append(LocalLyricsChoice(source: .file(candidateFile.fileURL), isLibraryFile: true, lyrics: lyrics))
+                break
+            }
+        }
+        return choices
+    }
+
+    /// Puts a Local Lyrics menu choice on screen, the way the search panel
+    /// applies a result.
+    ///
+    /// The choice is not marked as picked by the user and not saved: it is a
+    /// file the user already has, or the track's own lyrics. It is remembered
+    /// the way every other hand pick is, through `rememberLyricsSelection`, so
+    /// the next play of the track shows it again — the embedded lyrics too,
+    /// which the lookup does not read at all while "load lyrics beside the
+    /// track" is off.
+    func applyLocalLyrics(_ choice: LocalLyricsChoice, for track: MusicTrack) {
+        guard selectedPlayer.currentTrack?.id == track.id else {
+            return
+        }
+        cancelLyricsSearches()
+        if let index = defaults[.noSearchingTrackIds].firstIndex(of: track.id) {
+            defaults[.noSearchingTrackIds].remove(at: index)
+        }
+        if let index = defaults[.noSearchingAlbumNames].firstIndex(of: track.album ?? "") {
+            defaults[.noSearchingAlbumNames].remove(at: index)
+        }
+        performOnLyricsDisplayQueue {
+            currentLyrics = choice.lyrics
+        }
+        // Into the pool rather than in place of it, so the next-candidate
+        // shortcut carries on from this choice and can come back to it.
+        let fingerprint = lyricsContentFingerprint(choice.lyrics)
+        let otherCandidates = candidatePoolTrackId == track.id
+            ? lyricsCandidatePool.candidates.filter { lyricsContentFingerprint($0) != fingerprint }
+            : []
+        adoptLyricsCandidates(otherCandidates + [choice.lyrics], selecting: choice.lyrics, for: track)
+        rememberLyricsSelection(choice.source, for: track)
     }
 
     // MARK: Widget Data Bridge
@@ -1726,12 +2015,14 @@ final class AppController: NSObject {
             }
         }
 
-        // Extract artwork color and cover data
+        // The cover and its colour are prepared once per track; this runs on
+        // every lyric line.
         var backgroundColor: CodableColor?
         if let artwork = track.resolvedArtwork {
-            backgroundColor = AlbumColorExtractor.dominantColor(from: artwork)
-            if let coverData = AlbumColorExtractor.compressedCoverData(from: artwork) {
-                try? widgetDataStore.writeCover(coverData)
+            if let artworkImage = artwork.cgImage(forProposedRect: nil, context: nil, hints: nil),
+               let cover = widgetCoverArtworkCache.artwork(for: artworkImage, trackIdentifier: track.id) {
+                backgroundColor = cover.backgroundColor
+                try? widgetDataStore.writeCover(cover.jpegData)
             }
         } else {
             widgetDataStore.clearCover()
@@ -1804,7 +2095,14 @@ extension AppController {
         lrc.recognizeLanguage()
         lrc.markAsUserPicked(origin: .import)
         lrc.metadata.needsPersist = true
-        currentLyrics = lrc
+        lrc.cacheQualityBeforeDisplay()
+        // Written now rather than at the next track change, like a pick in the
+        // search panel: the table of hand picks can only point the next play
+        // at the import once the import is a file.
+        let didPersist = performOnLyricsDisplayQueue {
+            currentLyrics = lrc
+            return lrc.persist()
+        }
         // An imported file is as deliberate a choice as picking a candidate, so
         // it takes over the pool and is pinned against a search still in flight.
         adoptLyricsCandidates([lrc], selecting: lrc, for: track)
@@ -1813,6 +2111,9 @@ extension AppController {
         }
         if let index = defaults[.noSearchingAlbumNames].firstIndex(of: track.album ?? "") {
             defaults[.noSearchingAlbumNames].remove(at: index)
+        }
+        if didPersist, let persistedURL = lrc.metadata.localURL {
+            rememberLyricsSelection(.file(persistedURL), for: track)
         }
     }
 }

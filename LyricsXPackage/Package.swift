@@ -54,7 +54,7 @@ extension Package.Dependency {
 
 let package = Package(
     name: "LyricsXPackage",
-    platforms: [.macOS(.v12)],
+    platforms: [.macOS(.v14)],
     products: [
         .library(
             name: "LyricsXFoundation",
@@ -78,7 +78,7 @@ let package = Package(
             ),
             remote: .package(
                 url: "https://github.com/MxIris-LyricsX-Project/LyricsKit",
-                exact: "1.12.0"
+                exact: "2.0.0"
             )
         ),
         .package(
@@ -89,7 +89,7 @@ let package = Package(
             ),
             remote: .package(
                 url: "https://github.com/MxIris-LyricsX-Project/MusicPlayer",
-                exact: "1.10.1"
+                exact: "1.12.1"
             )
         ),
         .package(
@@ -109,7 +109,9 @@ let package = Package(
         ),
         .package(
             url: "https://github.com/Lakr233/MSDisplayLink",
-            from: "2.0.0"
+            // 2.2.1 has DisplayLinkFrameRateRange, which the search panel's
+            // preview asks its display link for.
+            from: "2.2.1"
         ),
     ],
     targets: [
@@ -181,6 +183,7 @@ let package = Package(
         .testTarget(
             name: "MenuBarLyricsTests",
             dependencies: [
+                "LyricsXFoundation",
                 "StatusItemProbeSupport",
                 "StatusItemProbeHost",
             ]

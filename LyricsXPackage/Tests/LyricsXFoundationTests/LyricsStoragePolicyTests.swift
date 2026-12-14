@@ -281,3 +281,118 @@ func lyricsXsWriteStillCountsWhenMusicStoresItsLineBreaksDifferently(lyricsInMus
 
     #expect(clears)
 }
+
+// MARK: - Long titles
+
+/// APFS caps a file name at 255 UTF-16 units, and "title - artist" can pass
+/// that: a movement list or a long cast of performers in the title. The
+/// library name has to fit, or `persist()` fails with ENAMETOOLONG on every
+/// play and the lyrics — hand picks included — are never kept.
+private let longTitle = String(repeating: "交响曲第九号", count: 50)
+private let longArtist = "柏林爱乐乐团"
+
+@Test
+func lyricsForATrackWithAVeryLongTitleCanBeWrittenToTheLibrary() throws {
+    let directoryURL = FileManager.default.temporaryDirectory
+        .appendingPathComponent("LyricsStoragePolicyTests-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directoryURL) }
+
+    let destination = try #require(LyricsStoragePolicy.destination(
+        locationRawValue: 0,
+        title: longTitle,
+        artist: longArtist,
+        defaultDirectoryURL: directoryURL,
+        customDirectoryURL: nil
+    ))
+    let fileURL = try LyricsStoragePolicy.prepareEmptyFile(at: destination, initialContents: "[00:01.00]Line\n")
+
+    #expect(try String(contentsOf: fileURL, encoding: .utf8) == "[00:01.00]Line\n")
+}
+
+/// Shortening a name must not make two tracks share one file: a long title
+/// that differs only near its end still gets a library file of its own.
+@Test
+func longTitlesThatOnlyDifferAtTheEndKeepTheirOwnLibraryFiles() throws {
+    let firstName = try #require(LyricsStoragePolicy.libraryFileBaseName(title: longTitle + "（上）", artist: longArtist))
+    let secondName = try #require(LyricsStoragePolicy.libraryFileBaseName(title: longTitle + "（下）", artist: longArtist))
+
+    #expect(firstName != secondName)
+}
+
+/// The name is looked up again on the next play, so shortening it has to give
+/// the same answer every time.
+@Test
+func aShortenedLibraryNameIsTheSameEveryTime() {
+    #expect(
+        LyricsStoragePolicy.libraryFileBaseName(title: longTitle, artist: longArtist)
+            == LyricsStoragePolicy.libraryFileBaseName(title: longTitle, artist: longArtist)
+    )
+}
+
+/// The lookup reads the name it writes: the shortened name is among the
+/// candidates, first.
+@Test
+func theLookupLooksForTheShortenedName() throws {
+    let writtenName = try #require(LyricsStoragePolicy.libraryFileBaseName(title: longTitle, artist: longArtist))
+
+    #expect(LyricsStoragePolicy.libraryFileBaseNameCandidates(title: longTitle, artist: longArtist).first == writtenName)
+}
+
+// MARK: - Dragging a search result out of the panel
+
+/// A result the panel found and nobody applied carries only its own tags —
+/// the track's names are written into lyrics when they are applied — so
+/// those tags name the file, as the result's row shows them.
+@Test
+func aDraggedResultIsNamedAfterItsOwnTitleAndArtist() {
+    #expect(
+        LyricsStoragePolicy.draggedResultFileName(
+            lyricsTitle: "干物女",
+            lyricsArtist: "白允y",
+            trackTitle: nil,
+            trackArtist: nil
+        ) == "干物女 - 白允y.lrcx"
+    )
+}
+
+/// An applied result also carries the playing track's names, which can be
+/// another version's; the file still takes the names on the result's row.
+@Test
+func anAppliedResultKeepsTheNamesOnItsRow() {
+    #expect(
+        LyricsStoragePolicy.draggedResultFileName(
+            lyricsTitle: "干物女",
+            lyricsArtist: "白允y",
+            trackTitle: "干物女 (Live)",
+            trackArtist: "白允y、某人"
+        ) == "干物女 - 白允y.lrcx"
+    )
+}
+
+/// A source that leaves out the tags still gets the track's names, once
+/// the result has been applied.
+@Test
+func aResultWithoutTagsTakesTheTracksNames() {
+    #expect(
+        LyricsStoragePolicy.draggedResultFileName(
+            lyricsTitle: nil,
+            lyricsArtist: "  ",
+            trackTitle: "Title",
+            trackArtist: "Artist"
+        ) == "Title - Artist.lrcx"
+    )
+}
+
+/// With no names at all the file is still a lyrics file Finder can open
+/// with LyricsX, rather than a bare "Unknown".
+@Test
+func aResultWithoutAnyNamesIsStillALyricsFile() {
+    #expect(
+        LyricsStoragePolicy.draggedResultFileName(
+            lyricsTitle: nil,
+            lyricsArtist: nil,
+            trackTitle: nil,
+            trackArtist: nil
+        ) == "Unknown.lrcx"
+    )
+}

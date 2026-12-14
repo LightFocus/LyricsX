@@ -8,6 +8,8 @@
 	<true/>
 	<key>MenuBarHidesLyricsWhenPaused</key>
 	<false/>
+	<key>MenuBarKaraokeProgressEnabled</key>
+	<false/>
 	<key>HideLyricsWhenMousePassingBy</key>
 	<true/>
 	<key>DisableLyricsWhenPaused</key>
@@ -31,8 +33,6 @@
 	<key>LyricsWindowFontSize</key>
 	<string>13</string>
 	<key>LyricsFilterEnabled</key>
-	<true/>
-	<key>LyricsSmartFilterEnabled</key>
 	<true/>
 	<key>LyricsFilterKeys</key>
 	<array>
@@ -80,6 +80,8 @@
 		<string>QQMusic</string>
 		<string>Spotify</string>
 	</array>
+	<key>PlayerLyricsSourceBoostEnabled</key>
+	<true/>
 	<key>UseAppleMusicLyricsWindow</key>
 	<false/>
 	<key>HighResolutionPanelArtworkEnabled</key>

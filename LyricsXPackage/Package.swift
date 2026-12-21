@@ -57,16 +57,20 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(
-            name: "LyricsXFoundation",
-            targets: ["LyricsXFoundation"]
+            name: "LyricsFoundation",
+            targets: ["LyricsFoundation"]
         ),
         .library(
-            name: "AppleMusicLyricsPanel",
-            targets: ["AppleMusicLyricsPanel"]
+            name: "LyricsAppleMusicUI",
+            targets: ["LyricsAppleMusicUI"]
         ),
         .library(
-            name: "LyricsXWidgetShared",
-            targets: ["LyricsXWidgetShared"]
+            name: "LyricsWidgetShared",
+            targets: ["LyricsWidgetShared"]
+        ),
+        .library(
+            name: "LyricsSettings",
+            targets: ["LyricsSettings"]
         ),
     ],
     dependencies: [
@@ -100,12 +104,25 @@ let package = Package(
         ),
         .package(
             url: "https://github.com/Mx-Iris/UIFoundation",
-            // 0.42.0 is the first release with PlaybackSlider.
-            from: "0.42.0",
-            // The panel's scrubber, PlaybackSlider, draws Music's colours with
-            // plus-lighter blending, a private Core Animation filter that
-            // UIFoundation compiles in only under this trait.
-            traits: ["AppleInternal"]
+            // 0.42.0 is the first release with PlaybackSlider; 0.54.0 the first
+            // with the settings window's toolbar style, which the classic
+            // settings window uses; 0.55.0 the first whose untinted plain
+            // symbols take the sidebar's tint, which the sidebar pages use.
+            from: "0.55.0",
+            // AppleInternal: the panel's scrubber, PlaybackSlider, draws
+            // Music's colours with plus-lighter blending, a private Core
+            // Animation filter that UIFoundation compiles in only under this
+            // trait. Settings: UIFoundationSettings (PersistentSettings and
+            // its store) is compiled only under this trait.
+            traits: ["AppleInternal", "Settings"]
+        ),
+        .package(
+            url: "https://github.com/pointfreeco/swift-dependencies",
+            from: "1.17.0"
+        ),
+        .package(
+            url: "https://github.com/SwiftyLab/MetaCodable",
+            from: "1.6.0"
         ),
         .package(
             url: "https://github.com/Lakr233/MSDisplayLink",
@@ -116,24 +133,79 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "LyricsXFoundation",
+            name: "LyricsPolicies",
             dependencies: [
                 .product(name: "LyricsKit", package: "LyricsKit"),
                 .product(name: "MusicPlayer", package: "MusicPlayer"),
-                .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
                 .product(name: "OSToolbox", package: "FrameworkToolbox"),
             ]
         ),
         .target(
-            name: "LyricsXWidgetShared",
+            name: "LyricsTranslation",
+            dependencies: [
+                .product(name: "LyricsKit", package: "LyricsKit"),
+            ]
+        ),
+        .target(
+            name: "LyricsUI",
+            dependencies: [
+                "LyricsPolicies",
+                .product(name: "OSToolbox", package: "FrameworkToolbox"),
+            ]
+        ),
+        .target(
+            name: "LyricsFoundation",
+            dependencies: [
+                "LyricsPolicies",
+                "LyricsTranslation",
+                "LyricsUI",
+                .product(name: "LyricsKit", package: "LyricsKit"),
+                .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
+            ]
+        ),
+        .target(
+            name: "LyricsSettings",
+            dependencies: [
+                .product(name: "UIFoundationSettings", package: "UIFoundation"),
+                .product(name: "Dependencies", package: "swift-dependencies"),
+                .product(name: "DependenciesMacros", package: "swift-dependencies"),
+                .product(name: "MetaCodable", package: "MetaCodable"),
+                .product(name: "OSToolbox", package: "FrameworkToolbox"),
+            ],
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+            ]
+        ),
+        .testTarget(
+            name: "LyricsSettingsTests",
+            dependencies: [
+                "LyricsSettings",
+                // For the tests that meet LyricsFoundation's types: the
+                // rules both modules keep a copy of, checked to agree (the
+                // translation engine, language tags, saving locations), the
+                // Lyrics Sources page's list and ordering mode, the status
+                // menu's MenuItemSwitch and the Search Lyrics panel's layout.
+                // LyricsSettings itself does not depend on it.
+                "LyricsFoundation",
+            ],
+            resources: [
+                .copy("Fixtures"),
+            ],
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+            ]
+        ),
+        .target(
+            name: "LyricsWidgetShared",
             dependencies: [
                 .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
             ]
         ),
         .target(
-            name: "AppleMusicLyricsPanel",
+            name: "LyricsAppleMusicUI",
             dependencies: [
-                "LyricsXFoundation",
+                "LyricsPolicies",
+                .product(name: "LyricsKit", package: "LyricsKit"),
                 .product(name: "MusicPlayer", package: "MusicPlayer"),
                 .product(name: "OSToolbox", package: "FrameworkToolbox"),
                 .product(name: "UIFoundation", package: "UIFoundation"),
@@ -151,9 +223,11 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "AppleMusicLyricsPanelTests",
+            name: "LyricsAppleMusicUITests",
             dependencies: [
-                "AppleMusicLyricsPanel",
+                "LyricsAppleMusicUI",
+                "LyricsUI",
+                .product(name: "LyricsKit", package: "LyricsKit"),
                 .product(name: "UIFoundation", package: "UIFoundation"),
             ],
             swiftSettings: [
@@ -161,29 +235,40 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "LyricsXFoundationTests",
+            name: "LyricsFoundationTests",
             dependencies: [
-                "LyricsXFoundation",
+                "LyricsPolicies",
+                "LyricsTranslation",
+                "LyricsUI",
+                "LyricsFoundation",
             ]
         ),
         .testTarget(
-            name: "LyricsXWidgetSharedTests",
-            dependencies: ["LyricsXWidgetShared"]
+            name: "LyricsWidgetSharedTests",
+            dependencies: ["LyricsWidgetShared"]
         ),
         .target(
             name: "StatusItemProbeSupport",
-            dependencies: ["LyricsXFoundation"],
+            dependencies: [
+                "LyricsUI",
+                "LyricsPolicies",
+                .product(name: "LyricsKit", package: "LyricsKit"),
+            ],
             path: "Tests/StatusItemProbeSupport"
         ),
         .executableTarget(
             name: "StatusItemProbeHost",
-            dependencies: ["StatusItemProbeSupport"],
+            dependencies: [
+                "StatusItemProbeSupport",
+                "LyricsUI",
+                "LyricsPolicies",
+                .product(name: "LyricsKit", package: "LyricsKit"),
+            ],
             path: "Tests/StatusItemProbeHost"
         ),
         .testTarget(
             name: "MenuBarLyricsTests",
             dependencies: [
-                "LyricsXFoundation",
                 "StatusItemProbeSupport",
                 "StatusItemProbeHost",
             ]

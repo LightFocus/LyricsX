@@ -15,8 +15,8 @@ Apple Music 风格歌词面板的封面，什么时候会被一张联网找来�
 
 | 谁 | 在哪 | 管什么 |
 |---|---|---|
-| `HighResolutionArtworkPolicy` | `LyricsXPackage/Sources/LyricsXFoundation/` | 纯判断：URL 怎么改写、多大才算值得换、缓存键怎么算、没有指纹时怎么用元数据兜底、网易云搜索请求怎么构造与解析。没有网络和磁盘，所以能在 `LyricsXFoundationTests` 里全测。 |
-| `ArtworkFingerprint` | 同上 | 封面指纹与「算不算同一张」的判定（`ArtworkFingerprintComparison`），同样在 `LyricsXFoundationTests` 里测。 |
+| `HighResolutionArtworkPolicy` | `LyricsXPackage/Sources/LyricsPolicies/` | 纯判断：URL 怎么改写、多大才算值得换、缓存键怎么算、没有指纹时怎么用元数据兜底、网易云搜索请求怎么构造与解析。没有网络和磁盘，所以能在 `LyricsFoundationTests` 里全测。 |
+| `ArtworkFingerprint` | 同上 | 封面指纹与「算不算同一张」的判定（`ArtworkFingerprintComparison`），同样在 `LyricsFoundationTests` 里测。 |
 | `HighResolutionArtworkService` | `LyricsX/Component/` | actor。发请求、读写磁盘缓存、跟 `ArtworkSimilarityScorer` 握手，最后从 `artworkPublisher` 发出结果。 |
 | `AppleMusicLyrics.WindowController` | `LyricsX/AppleMusicLyrics/` | 触发与注入。订阅活在面板窗口的生命周期里——**面板没开，这套东西一次网络请求都不发**。 |
 
@@ -124,5 +124,6 @@ JPEG 报出来的 `size` 是 600×600。所有尺寸比较都走 `longestPixelEd
 
 ## 开关
 
-`HighResolutionPanelArtworkEnabled`，默认开，在 Lab 偏好页。关掉之后 `resolve` 第一行就返回，
+设置的「歌词窗口」页上的「Use a higher-resolution cover in the Apple Music-style window」，
+字段是 `lyricsSources.highResolutionPanelArtworkEnabled`，默认开。关掉之后 `resolve` 第一行就返回，
 面板退回只用播放器给的那张图。

@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import GenericID
+import LyricsSettings
 import MusicPlayer
 
 class LyricsHUDViewController: NSViewController, NSWindowDelegate, ScrollLyricsViewDelegate, DragNDropDelegate {
@@ -48,17 +49,32 @@ class LyricsHUDViewController: NSViewController, NSWindowDelegate, ScrollLyricsV
         }
         lyricsScrollView.setupTextContents(lyrics: AppController.shared.currentLyrics)
 
-        lyricsScrollView.bind(\.fontName, withDefaultName: .lyricsWindowFontName)
-        lyricsScrollView.bind(\.fontSize, withUnmatchedDefaultName: .lyricsWindowFontSize)
-        lyricsScrollView.bind(\.textColor, withDefaultName: .lyricsWindowTextColor)
-        lyricsScrollView.bind(\.highlightColor, withDefaultName: .lyricsWindowHighlightColor)
-
-        observeDefaults(key: .lyricsWindowFontSize, options: [.new, .initial]) { [unowned self] _, change in
-            let fontSize = CGFloat(change.newValue)
-            self.lyricsScrollViewTopMargin.constant = fontSize
-            self.lyricsScrollViewLeftMargin.constant = fontSize
-            self.displayLyrics(animation: false)
-        }
+        // A local: `awakeFromNib` is not isolated to the main actor, and a
+        // stored property of this view controller is.
+        @Dependency(\.settingsSnapshot) var settingsSnapshot
+        // Each publisher sends the current value first, then every change, on
+        // the main thread, where preferences are written.
+        settingsSnapshot.publisher(for: \.lyricsWindow.lyricsWindowFontName)
+            .assign(to: \.fontName, on: lyricsScrollView)
+            .store(in: &cancelBag)
+        settingsSnapshot.publisher(for: \.lyricsWindow.lyricsWindowFontSize)
+            .map { CGFloat($0) }
+            .assign(to: \.fontSize, on: lyricsScrollView)
+            .store(in: &cancelBag)
+        settingsSnapshot.colorPublisher(for: \.lyricsWindow.lyricsWindowTextColor)
+            .assign(to: \.textColor, on: lyricsScrollView)
+            .store(in: &cancelBag)
+        settingsSnapshot.colorPublisher(for: \.lyricsWindow.lyricsWindowHighlightColor)
+            .assign(to: \.highlightColor, on: lyricsScrollView)
+            .store(in: &cancelBag)
+        settingsSnapshot.publisher(for: \.lyricsWindow.lyricsWindowFontSize)
+            .sink { [unowned self] lyricsWindowFontSize in
+                let fontSize = CGFloat(lyricsWindowFontSize)
+                self.lyricsScrollViewTopMargin.constant = fontSize
+                self.lyricsScrollViewLeftMargin.constant = fontSize
+                self.displayLyrics(animation: false)
+            }
+            .store(in: &cancelBag)
 
         AppController.shared.$currentLyrics
             .signal()

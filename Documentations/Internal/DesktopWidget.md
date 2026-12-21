@@ -140,11 +140,11 @@ app 调 `WidgetCenter.shared.reloadAllTimelines()` 之后，系统里负责小�
 
 **以后要让小组件能用不同方式显示，也加在 app 里，经快照传过去**，不要再给小组件加配置 intent。
 
-- **显示不显示译文，跟随 app 的「Prefer bilingual lyrics」**（`PreferBilingualLyrics`），和桌面歌词、歌词面板一致。
+- **显示不显示译文，跟随 app 的「Prefer bilingual lyrics」**（`general.preferBilingualLyrics`），和桌面歌词、歌词面板一致。
   app 写快照时把它写进 `LyricsWidgetData.showsTranslation`。改这个设置算一次「显示设置变了」，0.3 秒后刷新。中文
   环境下这个设置默认开着（`AppDelegate` 注册默认值时按系统语言定），原来小组件默认不显示译文，所以这些用户升级后，
   小组件会开始显示译文。
-- **显示哪一种译文，跟随 app 的「显示语言」**（实验室页，`PreferredLyricsTranslationLanguage`）：app 写快照时调
+- **显示哪一种译文，跟随 app 的「显示语言」**（设置的「翻译」页，`translation.preferredLyricsTranslationLanguage`）：app 写快照时调
   `Lyrics.displayTranslation(for:)`，和桌面歌词、歌词面板用的是同一处。填了显示语言，就只取这种语言的译文，不带语言
   代码的译文不显示；没填，就取覆盖行数最多的那种语言，一样多时取语言代码排在前面的，某一行没有这种译文时再退到不带
   代码的那份。网易云、QQ 音乐、酷狗的译文常常不带代码，这一步退路不能省：原来只取带代码的，小组件从来显示不出它们。
@@ -188,7 +188,7 @@ app 每换一行歌词就写一次快照（`AppController.updateWidgetSnapshot`�
 `footprint` 把它们记在「Owned physical footprint (unmapped) (graphics)」里，和歌词面板 Metal 背景的显存一起，
 让开着面板的 app 显示占用超过 1 GB。
 
-现在由 `LyricsXWidgetShared` 的 `WidgetCoverArtwork` 生成封面：画进 8 位 sRGB 的 `CGContext`，再交给
+现在由 `LyricsWidgetShared` 的 `WidgetCoverArtwork` 生成封面：画进 8 位 sRGB 的 `CGContext`，再交给
 `CGImageDestination` 编码，ImageIO 只会拿到标准范围的像素，不碰 GPU。尺寸沿用原来的文件：长边 400 像素（200 pt 的
 2 倍），比它小的封面不放大。`WidgetCoverArtworkCache` 按「曲目 ID + 封面像素尺寸」记住上一次的结果，同一首歌后面
 每一行都直接复用。缓存不认图像对象，因为播放器每次更新都会新建一个 `NSImage`（MediaRemote 从数据重新解码，
@@ -314,17 +314,17 @@ macOS 26 起，桌面不在前台时，小组件改用 accented 渲染模式：�
 
 | 文件 | 内容 |
 |---|---|
-| `LyricsXPackage/Sources/LyricsXWidgetShared/LyricsWidgetData.swift` | app 写给小组件的快照，包括显示设置（`showsTranslation`）；旧版本写的快照照样能解码 |
+| `LyricsXPackage/Sources/LyricsWidgetShared/LyricsWidgetData.swift` | app 写给小组件的快照，包括显示设置（`showsTranslation`）；旧版本写的快照照样能解码 |
 | `LyricsXWidget/LyricsTimelineProvider.swift` | 静态配置的 timeline provider：从快照给每行生成一条 entry |
-| `LyricsXPackage/Sources/LyricsXWidgetShared/WidgetLyricsLayoutPolicy.swift` | 纯函数：给定每行高度，决定显示哪些行、每行的上边缘在哪 |
-| `LyricsXPackage/Sources/LyricsXWidgetShared/WidgetReloadPolicy.swift` | 纯规则：一串变化之后什么时候刷新，新快照值不值得刷新 |
+| `LyricsXPackage/Sources/LyricsWidgetShared/WidgetLyricsLayoutPolicy.swift` | 纯函数：给定每行高度，决定显示哪些行、每行的上边缘在哪 |
+| `LyricsXPackage/Sources/LyricsWidgetShared/WidgetReloadPolicy.swift` | 纯规则：一串变化之后什么时候刷新，新快照值不值得刷新 |
 | `LyricsX/Component/WidgetReloadCoordinator.swift` | 在 `lyricsDisplay` 队列上执行上面的规则：记下变化、到点写快照、该刷新才刷新 |
 | `LyricsXWidget/Views/LyricsWindowView.swift` | 大号和超大号共用的歌词区，以及量高度、调用策略、摆放行的 `LyricsWindowLayout` |
 | `LyricsX/Intents/WidgetPlaybackIntents.swift` | 三个播放按钮的 intent，同时编进 app 和小组件；在 app 里调 `AppController` 的 `togglePlaybackFromWidget()` 等方法 |
-| `LyricsXPackage/Sources/LyricsXWidgetShared/WidgetExtensionProcessPolicy.swift` | 纯规则：一个正在运行的小组件扩展进程是不是更新留下的旧进程 |
+| `LyricsXPackage/Sources/LyricsWidgetShared/WidgetExtensionProcessPolicy.swift` | 纯规则：一个正在运行的小组件扩展进程是不是更新留下的旧进程 |
 | `LyricsX/Component/StaleWidgetExtensionTerminator.swift` | app 启动时枚举进程、读出每个小组件进程运行的文件，按上面的规则结束旧进程 |
 | `LyricsXWidget/Views/CoverScrimView.swift` | 小号封面底部的黑色渐变，画成声明 `fullColor` 的图片，桌面失焦时不被染白 |
-| `LyricsXPackage/Sources/LyricsXWidgetShared/WidgetCoverArtwork.swift` | 在 CPU 上生成封面 JPEG 和背景色；`WidgetCoverArtworkCache` 让同一首歌只生成一次 |
+| `LyricsXPackage/Sources/LyricsWidgetShared/WidgetCoverArtwork.swift` | 在 CPU 上生成封面 JPEG 和背景色；`WidgetCoverArtworkCache` 让同一首歌只生成一次 |
 
 ## 验证
 
@@ -400,7 +400,7 @@ descriptors are up to date"，一直用旧描述；重启 `chronod` 也只是从
 - 按钮：在桌面放一个大号或超大号小组件，点播放、上一首、下一首，播放器应当响应，且不弹出设置窗口。播放/暂停的
   图标约 1 秒内就变；下一首约 2～3 秒内连同歌词一起换好。日志里，按下之后第一条
   `[LXWG][Provider] getTimeline(in:) called` 读到的就应该是新状态。
-- 超大号：在 app 的偏好设置里打开「Prefer bilingual lyrics」，放一首带翻译的歌，封面、标题和播放按钮都应留在小组件
+- 超大号：在 app 设置的「通用」页打开「Prefer bilingual lyrics」，放一首带翻译的歌，封面、标题和播放按钮都应留在小组件
   里，歌词区里没有被切掉半截的行。
 - 统一配置：先把桌面上的小组件全部删掉、重新添加（理由见「小组件没有自己的设置项」）。放一首带翻译的歌，在 app 里
   切换「Prefer bilingual lyrics」，桌面上所有小组件应当在约 1 秒内一起显示或收起译文。上面那条日志里，每次刷新的 `record reload` 只应出现一个配置编号，`Throttling additional refresh request`

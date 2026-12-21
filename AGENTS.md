@@ -28,7 +28,7 @@ swift-xcode-build build --project LyricsX.xcodeproj --scheme LyricsX --configura
 xcodebuild -project LyricsX.xcodeproj -scheme LyricsX -configuration Release archive
 ```
 
-There are no automated tests configured in the Xcode scheme. The `LyricsXPackage` has an empty test target `LyricsXFoundationTests`.
+There are no automated tests configured in the Xcode scheme. Automated tests live in `LyricsXPackage` (`LyricsFoundationTests`, `LyricsSettingsTests`, `LyricsWidgetSharedTests`, `LyricsAppleMusicUITests`, `MenuBarLyricsTests`); see `CLAUDE.md` for filter commands.
 
 ## Linting & Formatting
 
@@ -58,7 +58,10 @@ Hybrid Xcode project + Swift Package Manager. The Xcode project (`LyricsX.xcodep
 
 - **LyricsKit** (`MxIris-LyricsX-Project/LyricsKit`, branch: main) — lyrics search/parsing engine
 - **MusicPlayer** (`MxIris-LyricsX-Project/MusicPlayer`, branch: master) — music player abstraction layer
-- **LyricsXFoundation** (local package in `LyricsXPackage/`) — thin re-export wrapper: `@_exported import LyricsKit`
+- **LyricsFoundation** (local package product in `LyricsXPackage/`) — facade target re-exporting `LyricsPolicies`, `LyricsTranslation`, `LyricsUI`, `LyricsKit`, and `FoundationToolbox`
+- **LyricsAppleMusicUI** (local package product in `LyricsXPackage/`) — Apple Music-style lyrics panel engine and Metal backdrop
+- **LyricsWidgetShared** (local package product in `LyricsXPackage/`) — shared data models and layout/reload policies for the desktop widget
+- **LyricsSettings** (local package product in `LyricsXPackage/`) — `PersistentSettings`-backed preferences store, snapshot reader, migration, and settings page policies
 
 ### App Internal Structure (`LyricsX/`)
 
@@ -67,7 +70,7 @@ The app uses a **Combine-driven reactive architecture** with shared singletons:
 - **`Component/`** — Core singletons: `AppController` (central lyrics search/management hub), `AppDelegate`, `SelectedPlayer` (player adapter). `AppController` listens for track changes via Combine publishers, runs async lyrics searches (`AsyncSequence`), and distributes results to display layers.
 - **`Controller/`** — Display controllers: `KaraokeLyricsController` (desktop karaoke overlay), `MenuBarLyricsController` (menu bar text), `TouchBarLyricsController`
 - **`LyricsHUD/`** — Floating lyrics panel (`LyricsHUDViewController`)
-- **`Preferences/`** — Preference pane ViewControllers (General, Display, Filter, Shortcut, Source, Lab)
+- **`Settings/`** — The settings window: SwiftUI pages on UIFoundation's `SettingsWindowController` (`LyricsXSettingsWindowController`), in two styles the user picks — the sidebar's ten pages (`Pages/`) or the old window's six toolbar tabs (`ClassicPanes/`) — that lay out the same shared controls (`Controls/`); a setting added to one style goes into the other too. See `Documentations/Internal/SettingsWindow.md`
 - **`View/`** — Custom views: `KaraokeLabel`, `KaraokeLyricsView`, `ScrollLyricsView`
 - **`Utility/`** — Global constants (`Global.swift`), extensions, Combine utilities (`CXExtensions/`)
 
@@ -80,9 +83,8 @@ The app uses a **Combine-driven reactive architecture** with shared singletons:
 
 ### Localization
 
-- Managed via `.xcstrings` (Xcode String Catalogs) and legacy `.strings` files
-- BartyCrouch (`.bartycrouch.toml`) syncs storyboard strings
-- Crowdin (`crowdin.yml`) for collaborative translation
+- Managed via `.xcstrings` (Xcode String Catalogs); BartyCrouch and Crowdin were removed in 2026-06
+- Settings strings live in `Localizable.xcstrings`, keyed by their English source text; new strings get `zh-Hans` and `zh-Hant` only, inserted by hand (see `CLAUDE.md`)
 
 ### Local Development with Dependencies
 

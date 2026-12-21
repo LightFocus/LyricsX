@@ -7,8 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		0AF1A0010B0B0B0B0B0B0B02 /* AppleMusicLyricsPanel in Frameworks */ = {isa = PBXBuildFile; productRef = 0AF1A0010B0B0B0B0B0B0B01 /* AppleMusicLyricsPanel */; };
-		2184C9F27CF97FD28E82B0A8 /* LyricsXWidgetShared in Frameworks */ = {isa = PBXBuildFile; productRef = 753562E8D796EC165DEE2DEE /* LyricsXWidgetShared */; };
+		0AF1A0010B0B0B0B0B0B0B02 /* LyricsAppleMusicUI in Frameworks */ = {isa = PBXBuildFile; productRef = 0AF1A0010B0B0B0B0B0B0B01 /* LyricsAppleMusicUI */; };
+		2184C9F27CF97FD28E82B0A8 /* LyricsWidgetShared in Frameworks */ = {isa = PBXBuildFile; productRef = 753562E8D796EC165DEE2DEE /* LyricsWidgetShared */; };
 		BB60F3121E889FCD00BA1FD2 /* LyricsXHelper.app in Copy Helper */ = {isa = PBXBuildFile; fileRef = BB60F3011E889A1B00BA1FD2 /* LyricsXHelper.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BB6C75E8248B908500804AEB /* TouchBarHelper in Frameworks */ = {isa = PBXBuildFile; productRef = BB6C75E7248B908500804AEB /* TouchBarHelper */; };
 		BBA82F0A256AB8620076831F /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = BBA82F09256AB8620076831F /* Sparkle */; };
@@ -19,13 +19,15 @@
 		E967A20C2D2AD6DB00982E06 /* LaunchAtLogin in Frameworks */ = {isa = PBXBuildFile; productRef = E967A20B2D2AD6DB00982E06 /* LaunchAtLogin */; };
 		E983FA212C85EA6E00170CF7 /* MarqueeLabel in Frameworks */ = {isa = PBXBuildFile; productRef = E983FA202C85EA6E00170CF7 /* MarqueeLabel */; };
 		E983FA242C86302200170CF7 /* MarqueeLabel in Frameworks */ = {isa = PBXBuildFile; productRef = E983FA232C86302200170CF7 /* MarqueeLabel */; };
-		E9C4E2992AC9A10F004B9EB2 /* MASShortcut in Frameworks */ = {isa = PBXBuildFile; productRef = E9C4E2982AC9A10F004B9EB2 /* MASShortcut */; };
+		E9C4E2992AC9A10F004B9EC1 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = E9C4E2982AC9A10F004B9EC1 /* KeyboardShortcuts */; };
 		E9C4E29C2AC9A124004B9EB2 /* SnapKit in Frameworks */ = {isa = PBXBuildFile; productRef = E9C4E29B2AC9A124004B9EB2 /* SnapKit */; };
 		E9C4E2A22AC9A3D6004B9EB2 /* SwiftCF in Frameworks */ = {isa = PBXBuildFile; productRef = E9C4E2A12AC9A3D6004B9EB2 /* SwiftCF */; };
-		E9C5763D2DEDF539009107B5 /* LyricsXFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = E9C5763C2DEDF539009107B5 /* LyricsXFoundation */; };
-		E9C5763F2DEDF539009107B5 /* LyricsXWidgetShared in Frameworks */ = {isa = PBXBuildFile; productRef = E9C5763E2DEDF539009107B5 /* LyricsXWidgetShared */; };
+		E9C5763D2DEDF539009107B5 /* LyricsFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = E9C5763C2DEDF539009107B5 /* LyricsFoundation */; };
+		AF5506E2FD564896AFD8A4BA /* LyricsSettings in Frameworks */ = {isa = PBXBuildFile; productRef = 68893440E8BA406483887D4C /* LyricsSettings */; };
+		E9C5763F2DEDF539009107B5 /* LyricsWidgetShared in Frameworks */ = {isa = PBXBuildFile; productRef = E9C5763E2DEDF539009107B5 /* LyricsWidgetShared */; };
 		E9EF0D512D6F5ECD00D45E0F /* UIFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = E9EF0D502D6F5ECD00D45E0F /* UIFoundation */; };
 		E9EF0D532D6F5ECD00D45E0F /* UIFoundationToolbox in Frameworks */ = {isa = PBXBuildFile; productRef = E9EF0D522D6F5ECD00D45E0F /* UIFoundationToolbox */; };
+		E90006A12F00000100000001 /* UIFoundationSettingsUI in Frameworks */ = {isa = PBXBuildFile; productRef = E90006A12F00000100000002 /* UIFoundationSettingsUI */; };
 		F00DA0010A0A0A0A0A0A0A01 /* MSDisplayLink in Frameworks */ = {isa = PBXBuildFile; productRef = F00DA0030A0A0A0A0A0A0A03 /* MSDisplayLink */; };
 /* End PBXBuildFile section */
 
@@ -149,13 +151,13 @@
 		814E373E54B9F4DBDA72FE88 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
-				2184C9F27CF97FD28E82B0A8 /* LyricsXWidgetShared in Frameworks */,
+				2184C9F27CF97FD28E82B0A8 /* LyricsWidgetShared in Frameworks */,
 			);
 		};
 		BB4141A71E458BA800A51775 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
-				E9C4E2992AC9A10F004B9EB2 /* MASShortcut in Frameworks */,
+				E9C4E2992AC9A10F004B9EC1 /* KeyboardShortcuts in Frameworks */,
 				E9EF0D512D6F5ECD00D45E0F /* UIFoundation in Frameworks */,
 				E9C4E29C2AC9A124004B9EB2 /* SnapKit in Frameworks */,
 				BBA82F0A256AB8620076831F /* Sparkle in Frameworks */,
@@ -166,11 +168,13 @@
 				E9C4E2A22AC9A3D6004B9EB2 /* SwiftCF in Frameworks */,
 				E983FA212C85EA6E00170CF7 /* MarqueeLabel in Frameworks */,
 				E983FA242C86302200170CF7 /* MarqueeLabel in Frameworks */,
-				E9C5763D2DEDF539009107B5 /* LyricsXFoundation in Frameworks */,
-				0AF1A0010B0B0B0B0B0B0B02 /* AppleMusicLyricsPanel in Frameworks */,
-				E9C5763F2DEDF539009107B5 /* LyricsXWidgetShared in Frameworks */,
+				E9C5763D2DEDF539009107B5 /* LyricsFoundation in Frameworks */,
+				AF5506E2FD564896AFD8A4BA /* LyricsSettings in Frameworks */,
+				0AF1A0010B0B0B0B0B0B0B02 /* LyricsAppleMusicUI in Frameworks */,
+				E9C5763F2DEDF539009107B5 /* LyricsWidgetShared in Frameworks */,
 				BBB03F2D232FB3AF00A3879E /* GenericID in Frameworks */,
 				E9EF0D532D6F5ECD00D45E0F /* UIFoundationToolbox in Frameworks */,
+				E90006A12F00000100000001 /* UIFoundationSettingsUI in Frameworks */,
 				F00DA0010A0A0A0A0A0A0A01 /* MSDisplayLink in Frameworks */,
 			);
 		};
@@ -267,7 +271,7 @@
 			);
 			name = LyricsXWidget;
 			packageProductDependencies = (
-				753562E8D796EC165DEE2DEE /* LyricsXWidgetShared */,
+				753562E8D796EC165DEE2DEE /* LyricsWidgetShared */,
 			);
 			productName = LyricsXWidget;
 			productReference = 42DEBEEA21FDC62DBC7F5E52 /* LyricsXWidget.appex */;
@@ -299,7 +303,7 @@
 				BBB03F392331D8A800A3879E /* OpenCC */,
 				BB6C75E7248B908500804AEB /* TouchBarHelper */,
 				BBA82F09256AB8620076831F /* Sparkle */,
-				E9C4E2982AC9A10F004B9EB2 /* MASShortcut */,
+				E9C4E2982AC9A10F004B9EC1 /* KeyboardShortcuts */,
 				E9C4E29B2AC9A124004B9EB2 /* SnapKit */,
 				E9C4E2A12AC9A3D6004B9EB2 /* SwiftCF */,
 				E983FA202C85EA6E00170CF7 /* MarqueeLabel */,
@@ -307,9 +311,11 @@
 				E967A20B2D2AD6DB00982E06 /* LaunchAtLogin */,
 				E9EF0D502D6F5ECD00D45E0F /* UIFoundation */,
 				E9EF0D522D6F5ECD00D45E0F /* UIFoundationToolbox */,
-				E9C5763C2DEDF539009107B5 /* LyricsXFoundation */,
-				0AF1A0010B0B0B0B0B0B0B01 /* AppleMusicLyricsPanel */,
-				E9C5763E2DEDF539009107B5 /* LyricsXWidgetShared */,
+				E90006A12F00000100000002 /* UIFoundationSettingsUI */,
+				E9C5763C2DEDF539009107B5 /* LyricsFoundation */,
+				68893440E8BA406483887D4C /* LyricsSettings */,
+				0AF1A0010B0B0B0B0B0B0B01 /* LyricsAppleMusicUI */,
+				E9C5763E2DEDF539009107B5 /* LyricsWidgetShared */,
 				F00DA0030A0A0A0A0A0A0A03 /* MSDisplayLink */,
 			);
 			productName = LyricsX;
@@ -420,7 +426,7 @@
 				BBB03F382331D8A800A3879E /* XCRemoteSwiftPackageReference "SwiftyOpenCC" */,
 				BB6C75E6248B908500804AEB /* XCRemoteSwiftPackageReference "TouchBarHelper" */,
 				BBA82F08256AB8620076831F /* XCRemoteSwiftPackageReference "Sparkle" */,
-				E9C4E2972AC9A10F004B9EB2 /* XCRemoteSwiftPackageReference "MASShortcut" */,
+				E9C4E2972AC9A10F004B9EC1 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
 				E9C4E29A2AC9A124004B9EB2 /* XCRemoteSwiftPackageReference "SnapKit" */,
 				E9C4E2A02AC9A3D6004B9EB2 /* XCRemoteSwiftPackageReference "SwiftCF" */,
 				E983FA222C86302200170CF7 /* XCRemoteSwiftPackageReference "MarqueeLabel" */,
@@ -650,12 +656,12 @@
 				minimumVersion = 0.1.0;
 			};
 		};
-		E9C4E2972AC9A10F004B9EB2 /* XCRemoteSwiftPackageReference "MASShortcut" */ = {
+		E9C4E2972AC9A10F004B9EC1 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/shpakovski/MASShortcut";
+			repositoryURL = "https://github.com/sindresorhus/KeyboardShortcuts";
 			requirement = {
-				branch = master;
-				kind = branch;
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.1.0;
 			};
 		};
 		E9C4E29A2AC9A124004B9EB2 /* XCRemoteSwiftPackageReference "SnapKit" */ = {
@@ -679,10 +685,11 @@
 			repositoryURL = "https://github.com/Mx-Iris/UIFoundation";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 0.42.0;
+				minimumVersion = 0.55.0;
 			};
 			traits = (
 				AppleInternal,
+				Settings,
 			);
 		};
 		F00DA0020A0A0A0A0A0A0A02 /* XCRemoteSwiftPackageReference "MSDisplayLink" */ = {
@@ -696,13 +703,13 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		0AF1A0010B0B0B0B0B0B0B01 /* AppleMusicLyricsPanel */ = {
+		0AF1A0010B0B0B0B0B0B0B01 /* LyricsAppleMusicUI */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = AppleMusicLyricsPanel;
+			productName = LyricsAppleMusicUI;
 		};
-		753562E8D796EC165DEE2DEE /* LyricsXWidgetShared */ = {
+		753562E8D796EC165DEE2DEE /* LyricsWidgetShared */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = LyricsXWidgetShared;
+			productName = LyricsWidgetShared;
 		};
 		BB6C75E7248B908500804AEB /* TouchBarHelper */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -743,10 +750,10 @@
 			package = E983FA222C86302200170CF7 /* XCRemoteSwiftPackageReference "MarqueeLabel" */;
 			productName = MarqueeLabel;
 		};
-		E9C4E2982AC9A10F004B9EB2 /* MASShortcut */ = {
+		E9C4E2982AC9A10F004B9EC1 /* KeyboardShortcuts */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = E9C4E2972AC9A10F004B9EB2 /* XCRemoteSwiftPackageReference "MASShortcut" */;
-			productName = MASShortcut;
+			package = E9C4E2972AC9A10F004B9EC1 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
+			productName = KeyboardShortcuts;
 		};
 		E9C4E29B2AC9A124004B9EB2 /* SnapKit */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -758,13 +765,17 @@
 			package = E9C4E2A02AC9A3D6004B9EB2 /* XCRemoteSwiftPackageReference "SwiftCF" */;
 			productName = SwiftCF;
 		};
-		E9C5763C2DEDF539009107B5 /* LyricsXFoundation */ = {
+		E9C5763C2DEDF539009107B5 /* LyricsFoundation */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = LyricsXFoundation;
+			productName = LyricsFoundation;
 		};
-		E9C5763E2DEDF539009107B5 /* LyricsXWidgetShared */ = {
+		68893440E8BA406483887D4C /* LyricsSettings */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = LyricsXWidgetShared;
+			productName = LyricsSettings;
+		};
+		E9C5763E2DEDF539009107B5 /* LyricsWidgetShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LyricsWidgetShared;
 		};
 		E9EF0D502D6F5ECD00D45E0F /* UIFoundation */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -775,6 +786,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E9EF0D4F2D6F5ECD00D45E0F /* XCRemoteSwiftPackageReference "UIFoundation" */;
 			productName = UIFoundationToolbox;
+		};
+		E90006A12F00000100000002 /* UIFoundationSettingsUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E9EF0D4F2D6F5ECD00D45E0F /* XCRemoteSwiftPackageReference "UIFoundation" */;
+			productName = UIFoundationSettingsUI;
 		};
 		F00DA0030A0A0A0A0A0A0A03 /* MSDisplayLink */ = {
 			isa = XCSwiftPackageProductDependency;

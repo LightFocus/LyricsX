@@ -1,7 +1,7 @@
 import Combine
 import CoreAudio
 import Foundation
-import LyricsXFoundation
+import LyricsFoundation
 import MusicPlayer
 
 /// Follows the playback route — the app the current track plays in and the
@@ -107,6 +107,21 @@ final class PlaybackRouteLyricsOffsetController {
     func removeOffset(for route: PlaybackRoute) {
         var newOffsets = offsets
         newOffsets.removeOffset(for: route)
+        store(newOffsets)
+    }
+
+    /// Changes the offset of `route`'s entry, keeping the names stored with
+    /// it; 0 removes it. Call on the main queue.
+    func changeOffset(ofEntryFor route: PlaybackRoute, to offset: Int) {
+        var newOffsets = offsets
+        newOffsets.changeOffset(ofEntryFor: route, to: offset)
+        store(newOffsets)
+    }
+
+    /// Removes the offsets set for `routes`. Call on the main queue.
+    func removeOffsets(for routes: some Sequence<PlaybackRoute>) {
+        var newOffsets = offsets
+        newOffsets.removeOffsets(for: routes)
         store(newOffsets)
     }
 

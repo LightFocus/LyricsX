@@ -1,5 +1,7 @@
 import AppKit
-import LyricsXFoundation
+import LyricsKit
+import LyricsPolicies
+import LyricsUI
 import OSLog
 import QuartzCore
 import StatusItemProbeSupport
@@ -132,6 +134,26 @@ private final class StatusItemProbeSession {
                 } catch {
                     FileHandle.standardError.write(Data("StatusItemProbeHost: \(error)\n".utf8))
                     exit(8)
+                }
+            }
+            return
+        }
+        if request.mode == .fixedLengthContentView {
+            guard #available(macOS 26, *) else {
+                preconditionFailure("MenuBarMarqueeLabel exists only on macOS 26 and later")
+            }
+            let reportPath = request.reportPath
+            StatusItemFixedLengthProbe.run(
+                text: request.text,
+                settleSeconds: request.settleSeconds,
+                measuredSeconds: request.measuredSeconds
+            ) { report in
+                do {
+                    try JSONEncoder().encode(report).write(to: URL(fileURLWithPath: reportPath))
+                    exit(0)
+                } catch {
+                    FileHandle.standardError.write(Data("StatusItemProbeHost: \(error)\n".utf8))
+                    exit(9)
                 }
             }
             return

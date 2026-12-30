@@ -72,8 +72,28 @@ let package = Package(
             name: "LyricsSettings",
             targets: ["LyricsSettings"]
         ),
+        .library(
+            name: "LyricsUtilities",
+            targets: ["LyricsUtilities"]
+        ),
+        .library(
+            name: "LyricsAppCore",
+            targets: ["LyricsAppCore"]
+        ),
+        .library(
+            name: "LyricsQuickLook",
+            targets: ["LyricsQuickLook"]
+        ),
     ],
     dependencies: [
+        .package(
+            url: "https://github.com/MxIris-LyricsX-Project/GenericID",
+            from: "1.8.0"
+        ),
+        .package(
+            url: "https://github.com/MxIris-Library-Forks/SwiftCF",
+            from: "0.2.2"
+        ),
         .package(
             local: .package(
                 path: "../../LyricsKit",
@@ -82,7 +102,7 @@ let package = Package(
             ),
             remote: .package(
                 url: "https://github.com/MxIris-LyricsX-Project/LyricsKit",
-                exact: "2.0.0"
+                exact: "2.0.1"
             )
         ),
         .package(
@@ -93,7 +113,7 @@ let package = Package(
             ),
             remote: .package(
                 url: "https://github.com/MxIris-LyricsX-Project/MusicPlayer",
-                exact: "1.12.1"
+                exact: "1.13.0"
             )
         ),
         .package(
@@ -132,6 +152,32 @@ let package = Package(
         ),
     ],
     targets: [
+        .target(
+            name: "LyricsUtilities",
+            dependencies: [
+                "LyricsPolicies",
+                .product(name: "SwiftCF", package: "SwiftCF"),
+            ],
+            swiftSettings: [
+                .swiftLanguageMode(.v5),
+            ]
+        ),
+        .target(
+            name: "LyricsAppCore",
+            dependencies: [
+                "LyricsUtilities",
+                "LyricsFoundation",
+                "LyricsSettings",
+                "LyricsWidgetShared",
+                .product(name: "MusicPlayer", package: "MusicPlayer"),
+                .product(name: "GenericID", package: "GenericID"),
+                .product(name: "Dependencies", package: "swift-dependencies"),
+                .product(name: "OSToolbox", package: "FrameworkToolbox"),
+            ],
+            swiftSettings: [
+                .swiftLanguageMode(.v5),
+            ]
+        ),
         .target(
             name: "LyricsPolicies",
             dependencies: [
@@ -177,6 +223,19 @@ let package = Package(
             ]
         ),
         .testTarget(
+            name: "LyricsAppCoreTests",
+            dependencies: [
+                "LyricsAppCore",
+                "LyricsUtilities",
+                "LyricsSettings",
+                "LyricsFoundation",
+                "LyricsWidgetShared",
+            ],
+            swiftSettings: [
+                .swiftLanguageMode(.v5),
+            ]
+        ),
+        .testTarget(
             name: "LyricsSettingsTests",
             dependencies: [
                 "LyricsSettings",
@@ -199,6 +258,19 @@ let package = Package(
             name: "LyricsWidgetShared",
             dependencies: [
                 .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
+            ]
+        ),
+        .target(
+            name: "LyricsQuickLook",
+            dependencies: [
+                // For the rule that picks which translation to show. The
+                // extension stays off LyricsPolicies and LyricsAppCore, which
+                // bring the music players with them.
+                "LyricsTranslation",
+                .product(name: "LyricsKit", package: "LyricsKit"),
+            ],
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
             ]
         ),
         .target(
@@ -246,6 +318,13 @@ let package = Package(
         .testTarget(
             name: "LyricsWidgetSharedTests",
             dependencies: ["LyricsWidgetShared"]
+        ),
+        .testTarget(
+            name: "LyricsQuickLookTests",
+            dependencies: ["LyricsQuickLook"],
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+            ]
         ),
         .target(
             name: "StatusItemProbeSupport",

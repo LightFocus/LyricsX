@@ -8,7 +8,7 @@
 ## 候选池（candidate pool）
 
 一首歌的全部可用歌词结果，按质量排序后留在内存里的那份名单
-（`AppController.lyricsCandidatePool`）。
+（`LyricsSearchCoordinator.candidatePool`）。
 
 **要点在于「全部」**：在此之前，自动搜索只保留优先级最高的那一条，落败结果当场丢弃。
 候选池是「切换到下一条歌词」这个功能的前提。
@@ -20,7 +20,7 @@
 
 ## 钉住（pinned）
 
-用户手动选定某条候选之后的状态（`candidateSelectionIsPinned`）：后续到达的搜索结果
+用户手动选定某条候选之后的状态（`selectionIsPinned`）：后续到达的搜索结果
 **仍然进入候选池**，但**不再自动替换屏幕上的歌词**。
 
 不要读成「锁定歌词不可改」—— 用户按快捷键还能继续往下切，钉住挡的只是**自动**替换。
@@ -37,12 +37,12 @@
 ## 覆盖表（selection override table）
 
 `LyricsSelectionOverrideTable`：记录「用户为某首歌亲手选定了哪份本地歌词」的一张
-`track id → 文件路径或内嵌歌词` 表，存在偏好设置里。
+`track id → 文件路径或内嵌歌词` 表，存在偏好设置里。播放器不给曲目标识时，track id 由歌名、歌手和专辑拼成。
 
 它解决的是顺序问题而非存储问题：自动加载依次查内嵌歌词、音轨旁边的文件、保存目录，
 而用户选定的那条写在保存目录（最末），下次播放会被前两者压过；开关关着时内嵌歌词则根本不会被读到。
 表里的条目把那一份歌词提到查找顺序最前，**且不改写用户自己的任何文件**。每一种亲手选歌词的方式
-都经 `AppController.rememberLyricsSelection` 更新它，细节见
+都经 `LyricsPlaybackCoordinator.rememberLyricsSelection`（委托 `LyricsLibraryRepository.rememberSelection`）更新它，细节见
 [歌词候选池](Internal/LyricsCandidatePool.md)。
 
 ## 写入记录（music lyrics write record）
@@ -61,14 +61,14 @@ Apple Music 曲目本地化名恢复：先拿到曲目的原文（母语）名�
 ## 优先级窗口（priority window）
 
 首条歌词到达后的一段时间（`lyricsPriorityWindow`，默认 5 秒），窗口内允许更高优先级的
-结果替换已上屏的那条，窗口外则不再替换。
+结果替换已上屏的那条，窗口外则不再替换。例外是补上缺的逐字时间：30 秒内还可以换一次。
 
 **只影响上不上屏，不影响进不进候选池** —— 窗口外到达的结果同样是合法候选，
 只是不该在用户已经开始读歌词之后突然把屏幕换掉。这类结果带 `arrivedAfterPriorityWindow`
 标记，两个判断点（正常上屏、封面加分后的重新比较）都要看它。
 
 「能不能上屏」的完整判定 —— 钉住、迟到、Route B 分层、质量比较 —— 集中在
-`LyricsDisplayEligibilityPolicy`。改上屏规则请改那里，不要在 `AppController` 里另开分支。
+`LyricsDisplayEligibilityPolicy`。改上屏规则请改那里，不要在 `LyricsSearchCoordinator` 里另开分支。
 
 ## 歌词库缓存（lyrics library cache）
 
